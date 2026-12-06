@@ -1,3 +1,5 @@
+import {Input, Form} from './FormControls.jsx';
+import {ModalShell} from './ModalShell.jsx';
 import { useState, useEffect, useMemo } from "react";
 import { CreditCard, Receipt, Plus, Trash2, Edit2, Tag, X, AlertTriangle, Bookmark, Layers, Percent, Package } from "lucide-react";
 import { toast } from "sonner";
@@ -152,35 +154,35 @@ function PriceGroupPanel({ title, hint, type, icon: Icon, groups, onReload }) {
       </div>
 
       {nameModal.isOpen && nameModal.item && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-background rounded-2xl w-full max-w-md border border-surface shadow-2xl">
+        <ModalShell onClose={() => setNameModal({ isOpen: false, item: null })} className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <Form onSubmit={e => { e.preventDefault(); return (handleSaveName)(); }} className="bg-background rounded-2xl w-full max-w-md border border-surface shadow-2xl">
             <div className="p-6 border-b border-surface flex items-center justify-between">
               <h2 className="text-primary font-bold text-2xl">{nameModal.item.id ? `Editar ${noun}` : `Nueva ${noun}`}</h2>
-              <button onClick={() => setNameModal({ isOpen: false, item: null })} className="text-foreground/60 hover:text-foreground"><X size={24} /></button>
+              <button type="button" onClick={() => setNameModal({ isOpen: false, item: null })} className="text-foreground/60 hover:text-foreground"><X size={24} /></button>
             </div>
             <div className="p-6">
               <label className="text-foreground/80 font-bold text-sm block mb-2">Nombre</label>
-              <input
+              <Input
                 type="text"
                 value={nameModal.item.name}
                 onChange={(e) => setNameModal((prev) => ({ ...prev, item: { ...prev.item, name: e.target.value } }))}
-                onKeyDown={(e) => e.key === "Enter" && handleSaveName()}
+
                 className="w-full bg-surface text-foreground rounded-xl px-4 py-3 border border-surface focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none font-bold shadow-sm"
                 placeholder={type === "proveedor" ? "Ej. El Bolsero" : "Ej. Bolsas"}
                 autoFocus
               />
             </div>
             <div className="p-6 border-t border-surface flex gap-4">
-              <button onClick={() => setNameModal({ isOpen: false, item: null })} className="flex-1 bg-surface hover:bg-surface text-foreground font-bold py-4 rounded-xl">Cancelar</button>
-              <button onClick={handleSaveName} disabled={saving} className="flex-1 bg-secondary hover:brightness-125 disabled:opacity-50 text-foreground font-bold py-4 rounded-xl">{saving ? "Guardando..." : "Guardar"}</button>
+              <button type="button" onClick={() => setNameModal({ isOpen: false, item: null })} className="flex-1 bg-surface hover:bg-surface text-foreground font-bold py-4 rounded-xl">Cancelar</button>
+              <button type="submit"  disabled={saving} className="flex-1 bg-secondary hover:brightness-125 disabled:opacity-50 text-foreground font-bold py-4 rounded-xl">{saving ? "Guardando..." : "Guardar"}</button>
             </div>
-          </div>
-        </div>
+          </Form>
+        </ModalShell>
       )}
 
       {increaseModal && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-background rounded-2xl w-full max-w-md border border-surface shadow-2xl">
+        <ModalShell onClose={() => setIncreaseModal(null)} className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <Form onSubmit={e => { e.preventDefault(); return (handleApplyIncrease)(); }} className="bg-background rounded-2xl w-full max-w-md border border-surface shadow-2xl">
             <div className="p-6 border-b border-surface">
               <h2 className="text-primary font-bold text-2xl">Aumento · {increaseModal.name}</h2>
               <p className="text-foreground/70 font-medium text-sm mt-2">
@@ -191,7 +193,7 @@ function PriceGroupPanel({ title, hint, type, icon: Icon, groups, onReload }) {
               <div>
                 <label className="text-foreground/80 font-bold text-sm block mb-2">Porcentaje de aumento</label>
                 <div className="relative">
-                  <input
+                  <Input
                     type="number"
                     value={percent}
                     onChange={(e) => setPercent(e.target.value)}
@@ -204,16 +206,16 @@ function PriceGroupPanel({ title, hint, type, icon: Icon, groups, onReload }) {
                 </div>
               </div>
               <label className="flex items-center gap-3 text-sm text-foreground font-medium cursor-pointer">
-                <input type="checkbox" checked={updateCost} onChange={(e) => setUpdateCost(e.target.checked)} className="w-4 h-4 accent-primary" />
+                <Input type="checkbox" checked={updateCost} onChange={(e) => setUpdateCost(e.target.checked)} className="w-4 h-4 accent-primary" />
                 Actualizar también el costo
               </label>
             </div>
             <div className="p-6 border-t border-surface flex gap-4">
-              <button onClick={() => setIncreaseModal(null)} className="flex-1 bg-surface hover:bg-surface text-foreground font-bold py-4 rounded-xl">Cancelar</button>
-              <button onClick={handleApplyIncrease} disabled={saving || increaseModal.productCount === 0} className="flex-1 bg-secondary hover:brightness-125 disabled:opacity-50 text-foreground font-bold py-4 rounded-xl">{saving ? "Aplicando..." : "Aplicar"}</button>
+              <button type="button" onClick={() => setIncreaseModal(null)} className="flex-1 bg-surface hover:bg-surface text-foreground font-bold py-4 rounded-xl">Cancelar</button>
+              <button type="submit"  disabled={saving || increaseModal.productCount === 0} className="flex-1 bg-secondary hover:brightness-125 disabled:opacity-50 text-foreground font-bold py-4 rounded-xl">{saving ? "Aplicando..." : "Aplicar"}</button>
             </div>
-          </div>
-        </div>
+          </Form>
+        </ModalShell>
       )}
     </>
   );
@@ -524,59 +526,59 @@ export function ConfiguracionView() {
 
       {/* Modal método de pago */}
       {paymentModal.isOpen && paymentModal.item && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-background rounded-2xl w-full max-w-md border border-surface shadow-2xl">
+        <ModalShell onClose={() => setPaymentModal({ isOpen: false, item: null })} className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <Form initialZero={!paymentModal.item.id} onSubmit={e => { e.preventDefault(); return (() => handleSavePayment(paymentModal.item))(); }} className="bg-background rounded-2xl w-full max-w-md border border-surface shadow-2xl">
             <div className="p-6 border-b border-surface flex items-center justify-between">
               <h2 className="text-primary font-bold text-2xl flex items-center gap-2"><CreditCard size={24} className="text-foreground" />{paymentModal.item.id ? "Editar Método" : "Nuevo Método"}</h2>
-              <button onClick={() => setPaymentModal({ isOpen: false, item: null })} className="text-foreground/60 hover:text-foreground transition-colors"><X size={24} /></button>
+              <button type="button" onClick={() => setPaymentModal({ isOpen: false, item: null })} className="text-foreground/60 hover:text-foreground transition-colors"><X size={24} /></button>
             </div>
             <div className="p-6 space-y-4">
               <div>
                 <label className="text-foreground/80 font-bold text-sm block mb-2">Nombre del método</label>
-                <input type="text" value={paymentModal.item.name} onChange={(e) => setPaymentModal((prev) => ({ ...prev, item: { ...prev.item, name: e.target.value } }))} className="w-full bg-surface text-foreground placeholder-foreground/50 rounded-xl px-4 py-3 border border-surface focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none font-bold transition-all shadow-sm" placeholder="Ej. Mercado Pago" />
+                <Input type="text" value={paymentModal.item.name} onChange={(e) => setPaymentModal((prev) => ({ ...prev, item: { ...prev.item, name: e.target.value } }))} className="w-full bg-surface text-foreground placeholder-foreground/50 rounded-xl px-4 py-3 border border-surface focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none font-bold transition-all shadow-sm" placeholder="Ej. Mercado Pago" />
               </div>
               <div>
                 <label className="text-foreground/80 font-bold text-sm block mb-2">Recargo (%)</label>
-                <input type="number" value={paymentModal.item.surcharge} onChange={(e) => setPaymentModal((prev) => ({ ...prev, item: { ...prev.item, surcharge: e.target.value } }))} onFocus={(e) => e.target.select()} className="w-full bg-surface text-foreground rounded-xl px-4 py-3 border border-surface focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none font-bold transition-all shadow-sm" placeholder="0" min="0" step="0.01" />
+                <Input type="number" value={paymentModal.item.surcharge} onChange={(e) => setPaymentModal((prev) => ({ ...prev, item: { ...prev.item, surcharge: e.target.value } }))} onFocus={(e) => e.target.select()} className="w-full bg-surface text-foreground rounded-xl px-4 py-3 border border-surface focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none font-bold transition-all shadow-sm" placeholder="0" min="0" step="0.01" />
               </div>
             </div>
             <div className="p-6 border-t border-surface flex gap-4">
-              <button onClick={() => setPaymentModal({ isOpen: false, item: null })} className="flex-1 bg-surface hover:bg-surface text-foreground font-bold py-4 rounded-xl transition-all shadow-sm">Cancelar</button>
-              <button onClick={() => handleSavePayment(paymentModal.item)} disabled={submitting} className="flex-1 bg-secondary hover:brightness-125 disabled:bg-surface disabled:text-foreground/50 disabled:cursor-not-allowed text-foreground font-bold py-4 rounded-xl transition-all shadow-md">{submitting ? "Guardando..." : "Guardar"}</button>
+              <button type="button" onClick={() => setPaymentModal({ isOpen: false, item: null })} className="flex-1 bg-surface hover:bg-surface text-foreground font-bold py-4 rounded-xl transition-all shadow-sm">Cancelar</button>
+              <button type="submit"  disabled={submitting} className="flex-1 bg-secondary hover:brightness-125 disabled:bg-surface disabled:text-foreground/50 disabled:cursor-not-allowed text-foreground font-bold py-4 rounded-xl transition-all shadow-md">{submitting ? "Guardando..." : "Guardar"}</button>
             </div>
-          </div>
-        </div>
+          </Form>
+        </ModalShell>
       )}
 
       {/* Modal gasto fijo */}
       {expenseModal.isOpen && expenseModal.item && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-background rounded-2xl w-full max-w-md border border-surface shadow-2xl">
+        <ModalShell onClose={() => setExpenseModal({ isOpen: false, item: null })} className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <Form initialZero={!expenseModal.item.id} onSubmit={e => { e.preventDefault(); return (() => handleSaveExpense(expenseModal.item))(); }} className="bg-background rounded-2xl w-full max-w-md border border-surface shadow-2xl">
             <div className="p-6 border-b border-surface flex items-center justify-between">
               <h2 className="text-primary font-bold text-2xl flex items-center gap-2"><Receipt size={24} className="text-primary" />{expenseModal.item.id ? "Editar Gasto" : "Nuevo Gasto"}</h2>
-              <button onClick={() => setExpenseModal({ isOpen: false, item: null })} className="text-foreground/60 hover:text-foreground transition-colors"><X size={24} /></button>
+              <button type="button" onClick={() => setExpenseModal({ isOpen: false, item: null })} className="text-foreground/60 hover:text-foreground transition-colors"><X size={24} /></button>
             </div>
             <div className="p-6 space-y-4">
               <div>
                 <label className="text-foreground/80 font-bold text-sm block mb-2">Descripción del gasto</label>
-                <input type="text" value={expenseModal.item.name} onChange={(e) => setExpenseModal((prev) => ({ ...prev, item: { ...prev.item, name: e.target.value } }))} className="w-full bg-surface text-foreground placeholder-foreground/50 rounded-xl px-4 py-3 border border-surface focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none font-bold transition-all shadow-sm" placeholder="Ej. Alquiler" />
+                <Input type="text" value={expenseModal.item.name} onChange={(e) => setExpenseModal((prev) => ({ ...prev, item: { ...prev.item, name: e.target.value } }))} className="w-full bg-surface text-foreground placeholder-foreground/50 rounded-xl px-4 py-3 border border-surface focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none font-bold transition-all shadow-sm" placeholder="Ej. Alquiler" />
               </div>
               <div>
                 <label className="text-foreground/80 font-bold text-sm block mb-2">Monto ($)</label>
-                <input type="number" value={expenseModal.item.amount} onChange={(e) => setExpenseModal((prev) => ({ ...prev, item: { ...prev.item, amount: e.target.value } }))} onFocus={(e) => e.target.select()} className="w-full bg-surface text-foreground rounded-xl px-4 py-3 border border-surface focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none font-bold transition-all shadow-sm" placeholder="0.00" min="0" step="0.01" />
+                <Input type="number" value={expenseModal.item.amount} onChange={(e) => setExpenseModal((prev) => ({ ...prev, item: { ...prev.item, amount: e.target.value } }))} onFocus={(e) => e.target.select()} className="w-full bg-surface text-foreground rounded-xl px-4 py-3 border border-surface focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none font-bold transition-all shadow-sm" placeholder="0.00" min="0" step="0.01" />
               </div>
             </div>
             <div className="p-6 border-t border-surface flex gap-4">
-              <button onClick={() => setExpenseModal({ isOpen: false, item: null })} className="flex-1 bg-surface hover:bg-surface text-foreground font-bold py-4 rounded-xl transition-all shadow-sm">Cancelar</button>
-              <button onClick={() => handleSaveExpense(expenseModal.item)} disabled={submitting} className="flex-1 bg-secondary hover:brightness-125 disabled:bg-surface disabled:text-foreground/50 disabled:cursor-not-allowed text-foreground font-bold py-4 rounded-xl transition-all shadow-md">{submitting ? "Guardando..." : "Guardar"}</button>
+              <button type="button" onClick={() => setExpenseModal({ isOpen: false, item: null })} className="flex-1 bg-surface hover:bg-surface text-foreground font-bold py-4 rounded-xl transition-all shadow-sm">Cancelar</button>
+              <button type="submit"  disabled={submitting} className="flex-1 bg-secondary hover:brightness-125 disabled:bg-surface disabled:text-foreground/50 disabled:cursor-not-allowed text-foreground font-bold py-4 rounded-xl transition-all shadow-md">{submitting ? "Guardando..." : "Guardar"}</button>
             </div>
-          </div>
-        </div>
+          </Form>
+        </ModalShell>
       )}
 
       {/* Modal confirmación eliminación gasto fijo */}
       {deleteExpenseConfirm && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+        <ModalShell onClose={() => setDeleteExpenseConfirm(null)} className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-background rounded-2xl w-full max-w-md border border-surface shadow-2xl">
             <div className="p-6 border-b border-surface flex items-center gap-3">
               <div className="w-10 h-10 bg-red-500/15 rounded-full flex items-center justify-center shrink-0">
@@ -600,60 +602,60 @@ export function ConfiguracionView() {
               <button onClick={() => handleRemoveExpense(deleteExpenseConfirm.id)} className="flex-1 bg-red-500 hover:bg-red-600 text-foreground font-bold py-4 rounded-xl transition-all shadow-md">Sí, eliminar</button>
             </div>
           </div>
-        </div>
+        </ModalShell>
       )}
 
       {/* Modal categoría */}
       {categoryModal.isOpen && categoryModal.item && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-background rounded-2xl w-full max-w-md border border-surface shadow-2xl">
+        <ModalShell onClose={() => setCategoryModal({ isOpen: false, item: null })} className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <Form onSubmit={e => { e.preventDefault(); return (handleSaveCategory)(); }} className="bg-background rounded-2xl w-full max-w-md border border-surface shadow-2xl">
             <div className="p-6 border-b border-surface flex items-center justify-between">
               <h2 className="text-primary font-bold text-2xl flex items-center gap-2">
                 <Tag size={24} className="text-green-400" />
                 {categoryModal.item.id ? "Editar Categoría" : "Nueva Categoría"}
               </h2>
-              <button onClick={() => setCategoryModal({ isOpen: false, item: null })} className="text-foreground/60 hover:text-foreground transition-colors"><X size={24} /></button>
+              <button type="button" onClick={() => setCategoryModal({ isOpen: false, item: null })} className="text-foreground/60 hover:text-foreground transition-colors"><X size={24} /></button>
             </div>
             <div className="p-6">
               <label className="text-foreground/80 font-bold text-sm block mb-2">Nombre de la categoría</label>
-              <input type="text" value={categoryModal.item.name} onChange={(e) => setCategoryModal((prev) => ({ ...prev, item: { ...prev.item, name: e.target.value } }))} onKeyDown={(e) => e.key === "Enter" && handleSaveCategory()} className="w-full bg-surface text-foreground placeholder-foreground/50 rounded-xl px-4 py-3 border border-surface focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none font-bold transition-all shadow-sm" placeholder="Ej. Vasos, Bandejas, Bolsas..." autoFocus />
+              <Input type="text" value={categoryModal.item.name} onChange={(e) => setCategoryModal((prev) => ({ ...prev, item: { ...prev.item, name: e.target.value } }))}  className="w-full bg-surface text-foreground placeholder-foreground/50 rounded-xl px-4 py-3 border border-surface focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none font-bold transition-all shadow-sm" placeholder="Ej. Vasos, Bandejas, Bolsas..." autoFocus />
             </div>
             <div className="p-6 border-t border-surface flex gap-4">
-              <button onClick={() => setCategoryModal({ isOpen: false, item: null })} className="flex-1 bg-surface hover:bg-surface text-foreground font-bold py-4 rounded-xl transition-all shadow-sm">Cancelar</button>
-              <button onClick={handleSaveCategory} disabled={submitting} className="flex-1 bg-secondary hover:brightness-125 disabled:bg-surface disabled:text-foreground/50 disabled:cursor-not-allowed text-foreground font-bold py-4 rounded-xl transition-all shadow-md">{submitting ? "Guardando..." : "Guardar"}</button>
+              <button type="button" onClick={() => setCategoryModal({ isOpen: false, item: null })} className="flex-1 bg-surface hover:bg-surface text-foreground font-bold py-4 rounded-xl transition-all shadow-sm">Cancelar</button>
+              <button type="submit"  disabled={submitting} className="flex-1 bg-secondary hover:brightness-125 disabled:bg-surface disabled:text-foreground/50 disabled:cursor-not-allowed text-foreground font-bold py-4 rounded-xl transition-all shadow-md">{submitting ? "Guardando..." : "Guardar"}</button>
             </div>
-          </div>
-        </div>
+          </Form>
+        </ModalShell>
       )}
 
       {packTypeModal.isOpen && packTypeModal.item && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-background rounded-2xl w-full max-w-md border border-surface shadow-2xl">
+        <ModalShell onClose={() => setPackTypeModal({ isOpen: false, item: null })} className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <Form onSubmit={e => { e.preventDefault(); return (handleSavePackType)(); }} className="bg-background rounded-2xl w-full max-w-md border border-surface shadow-2xl">
             <div className="p-6 border-b border-surface flex items-center justify-between">
               <h2 className="text-primary font-bold text-2xl flex items-center gap-2">
                 <Package size={24} className="text-primary" />
                 {packTypeModal.item.id ? "Editar tipo de bulto" : "Nuevo tipo de bulto"}
               </h2>
-              <button onClick={() => setPackTypeModal({ isOpen: false, item: null })} className="text-foreground/60 hover:text-foreground transition-colors"><X size={24} /></button>
+              <button type="button" onClick={() => setPackTypeModal({ isOpen: false, item: null })} className="text-foreground/60 hover:text-foreground transition-colors"><X size={24} /></button>
             </div>
             <div className="p-6">
               <label className="text-foreground/80 font-bold text-sm block mb-2">Nombre</label>
-              <input
+              <Input
                 type="text"
                 value={packTypeModal.item.name}
                 onChange={(e) => setPackTypeModal((prev) => ({ ...prev, item: { ...prev.item, name: e.target.value } }))}
-                onKeyDown={(e) => e.key === "Enter" && handleSavePackType()}
+
                 className="w-full bg-surface text-foreground placeholder-foreground/50 rounded-xl px-4 py-3 border border-surface focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none font-bold transition-all shadow-sm"
                 placeholder="Ej. Caja, Paquete, Rollo"
                 autoFocus
               />
             </div>
             <div className="p-6 border-t border-surface flex gap-4">
-              <button onClick={() => setPackTypeModal({ isOpen: false, item: null })} className="flex-1 bg-surface hover:bg-surface text-foreground font-bold py-4 rounded-xl transition-all shadow-sm">Cancelar</button>
-              <button onClick={handleSavePackType} disabled={submitting} className="flex-1 bg-secondary hover:brightness-125 disabled:bg-surface disabled:text-foreground/50 disabled:cursor-not-allowed text-foreground font-bold py-4 rounded-xl transition-all shadow-md">{submitting ? "Guardando..." : "Guardar"}</button>
+              <button type="button" onClick={() => setPackTypeModal({ isOpen: false, item: null })} className="flex-1 bg-surface hover:bg-surface text-foreground font-bold py-4 rounded-xl transition-all shadow-sm">Cancelar</button>
+              <button type="submit"  disabled={submitting} className="flex-1 bg-secondary hover:brightness-125 disabled:bg-surface disabled:text-foreground/50 disabled:cursor-not-allowed text-foreground font-bold py-4 rounded-xl transition-all shadow-md">{submitting ? "Guardando..." : "Guardar"}</button>
             </div>
-          </div>
-        </div>
+          </Form>
+        </ModalShell>
       )}
     </div>
   );

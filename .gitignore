@@ -1,0 +1,12 @@
+# Registros locales de verificaciones y compilación.
+/*-tests.txt
+/*-build.txt
+/backend-test-results.txt
+/phase*-*.txt
+
+# Capturas, PDFs y fixtures temporales de navegador.
+/frontend/tmp/
+
+# Informes locales que contienen el inventario real previo a la conciliación.
+/docs/JPCFIX-FASE2-CONCILIACION.json
+/docs/JPCFIX-FASE2-CONCILIACION-FOTOS.json

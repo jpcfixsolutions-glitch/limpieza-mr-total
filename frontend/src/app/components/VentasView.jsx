@@ -1,3 +1,5 @@
+import {ModalShell} from './ModalShell.jsx';
+import {Input} from './FormControls.jsx';
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { Search, Lock, Wallet, ShoppingCart, Unlock, X, ScanBarcode } from "lucide-react";
 import { ProductCard } from "./ProductCard.jsx";
@@ -373,7 +375,7 @@ export function VentasView({ isCajaOpen, onAddTransaction, onSyncCaja, onOpenCaj
 
           <div className="relative mb-4">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-foreground/60" size={20} />
-            <input
+            <Input
               type="text"
               placeholder="Buscar o escanear código de barras..."
               value={searchTerm}
@@ -466,13 +468,13 @@ export function VentasView({ isCajaOpen, onAddTransaction, onSyncCaja, onOpenCaj
         />
       )}
       {showPaymentModal && paymentMethods.length === 0 && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+        <ModalShell onClose={()=>setShowPaymentModal(false)} className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-surface rounded-2xl w-full max-w-md border border-foreground/15 p-8 text-center shadow-2xl">
             <p className="text-foreground text-xl mb-4 font-bold">No hay métodos de pago configurados</p>
             <p className="text-foreground/70 mb-6 font-medium">Configurá al menos un método de pago en la sección Configuración.</p>
             <button onClick={() => setShowPaymentModal(false)} className="bg-secondary hover:brightness-125 text-foreground px-6 py-3 rounded-xl font-bold">Cerrar</button>
           </div>
-        </div>
+        </ModalShell>
       )}
 
       {showExpenseModal && (

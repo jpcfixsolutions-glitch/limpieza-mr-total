@@ -37,7 +37,7 @@ before(async () => {
     "CREATE TABLE transaction_items (id INTEGER PRIMARY KEY AUTOINCREMENT, transaction_id INTEGER NOT NULL, product_id INTEGER, promotion_id INTEGER, product_name TEXT NOT NULL, unit_cost REAL, category_name TEXT, price REAL NOT NULL, quantity INTEGER NOT NULL, total REAL NOT NULL, sale_mode TEXT NOT NULL, pack_size INTEGER NOT NULL, promotion_composition TEXT)",
     "CREATE TABLE promotions (id INTEGER PRIMARY KEY, name TEXT NOT NULL, description TEXT, price REAL NOT NULL, is_available INTEGER NOT NULL, created_at TEXT)",
     "CREATE TABLE promotion_items (id INTEGER PRIMARY KEY, promotion_id INTEGER NOT NULL, product_id INTEGER NOT NULL, quantity INTEGER NOT NULL, UNIQUE(promotion_id, product_id))",
-    "CREATE TABLE customers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, last_name TEXT NOT NULL, document TEXT NOT NULL, phone TEXT, is_active INTEGER NOT NULL, created_at TEXT, business_unit_id INTEGER, internal_code TEXT, is_internal INTEGER NOT NULL DEFAULT 0, UNIQUE(business_unit_id, document))",
+    "CREATE TABLE customers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, last_name TEXT NOT NULL, document TEXT NOT NULL, phone TEXT, is_active INTEGER NOT NULL, created_at TEXT, business_unit_id INTEGER, internal_code TEXT, is_internal INTEGER NOT NULL DEFAULT 0, CHECK(length(name)>0))",
     "CREATE TABLE account_movements (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER NOT NULL, type TEXT NOT NULL, amount REAL NOT NULL, transaction_id INTEGER, method_name TEXT, detail TEXT, register_id INTEGER, user_id INTEGER, created_at TEXT, business_unit_id INTEGER, source_type TEXT, source_id TEXT, reversal_of_movement_id INTEGER, idempotency_key TEXT)",
     "CREATE TABLE account_payment_details (id INTEGER PRIMARY KEY AUTOINCREMENT, account_movement_id INTEGER NOT NULL, payment_method_id INTEGER, method_name TEXT NOT NULL, amount REAL NOT NULL)",
     "CREATE UNIQUE INDEX account_movements_source_unique ON account_movements(business_unit_id, source_type, source_id, type) WHERE source_type IS NOT NULL",
@@ -70,6 +70,14 @@ before(async () => {
   ], "write");
   const { warehouseLiquidsMigration } = await import("../db/warehouseLiquidsMigration.js");
   await client.batch(warehouseLiquidsMigration.statements, "write");
+  await client.execute("CREATE TABLE IF NOT EXISTS app_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)");
+  const { functionalUpdateMigration } = await import('../db/functionalUpdateMigration.js');
+  await client.batch(functionalUpdateMigration.statements,'write');
+  const {warehouseCatalogMigration}=await import('../db/warehouseCatalogMigration.js');
+  await client.batch(warehouseCatalogMigration.statements,'write');
+  await client.batch((await import('../db/warehouseProductionTasksMigration.js')).warehouseProductionTasksMigration.statements,'write');
+  const {warehouseStockOptionsMigration}=await import('../db/warehouseStockOptionsMigration.js');
+  await client.batch(warehouseStockOptionsMigration.statements,'write');
 });
 
 after(async () => { client?.close(); if (directory) await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
@@ -162,14 +170,14 @@ test("flujos multiunidad, idempotencia, reversiones y concurrencia", async (t) =
 
   await t.test("despachar un pedido descuenta una vez y cancelarlo crea una sola reversión", async () => {
     const order = await WarehouseService.createOrder({ customerId: 2, idempotencyKey: "order-1", items: [{ productId: 1, quantity: 3, unitPrice: 18 }] }, 1, warehouse);
-    await WarehouseService.changeOrderStatus(order.id, "confirmed", 1, warehouse);
-    for (const item of order.items) await WarehouseService.changeItemStatus(order.id, item.id, "ready", warehouse);
-    await WarehouseService.changeOrderStatus(order.id, "ready", 1, warehouse);
-    await WarehouseService.changeOrderStatus(order.id, "dispatched", 1, warehouse);
-    await WarehouseService.changeOrderStatus(order.id, "dispatched", 1, warehouse);
+    await WarehouseService.changeOrderStatus(order.id, "confirmed", 1, warehouse, await orderVersion(order.id));
+    for (const item of order.items) await WarehouseService.changeItemStatus(order.id, item.id, "ready", warehouse, await orderVersion(order.id), 1);
+    await WarehouseService.changeOrderStatus(order.id, "ready", 1, warehouse, await orderVersion(order.id));
+    await WarehouseService.changeOrderStatus(order.id, "dispatched", 1, warehouse, await orderVersion(order.id));
+    await WarehouseService.changeOrderStatus(order.id, "dispatched", 1, warehouse, await orderVersion(order.id));
     assert.equal(await stock(2, 1), 17);
-    await WarehouseService.changeOrderStatus(order.id, "cancelled", 1, warehouse);
-    await WarehouseService.changeOrderStatus(order.id, "cancelled", 1, warehouse);
+    await WarehouseService.changeOrderStatus(order.id, "cancelled", 1, warehouse, await orderVersion(order.id));
+    await WarehouseService.changeOrderStatus(order.id, "cancelled", 1, warehouse, await orderVersion(order.id));
     assert.equal(await stock(2, 1), 20);
     const reversals = await client.execute("SELECT count(*) AS n FROM inventory_movements WHERE movement_type='ORDER_DISPATCH_REVERSAL'");
     assert.equal(Number(reversals.rows[0].n), 1);
@@ -316,3 +324,5 @@ test("la baja de un producto migrado sin fila de inventario crea una baja contro
   assert.equal(Number(inventory.rows[0].is_available), 0);
   assert.equal(historical.rows[0].product_name, "Producto migrado");
 });
+
+async function orderVersion(id) { return Number((await client.execute({sql:"SELECT version FROM warehouse_orders WHERE id=?",args:[id]})).rows[0].version); }

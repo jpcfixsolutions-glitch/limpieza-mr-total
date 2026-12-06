@@ -1,3 +1,5 @@
+import {Input, Form} from './FormControls.jsx';
+import {ModalShell} from './ModalShell.jsx';
 import { useState } from "react";
 import { X, Check, Tag, NotebookPen, IdCard } from "lucide-react";
 import { CustomerPickerModal } from "./CustomerPickerModal.jsx";
@@ -115,7 +117,7 @@ export function PaymentModal({ total, paymentMethods, onClose, onConfirm }) {
   };
 
   const handleConfirm = async () => {
-    if (submitting) return;
+    if (submitting || !canConfirm) return;
     setSubmitting(true);
     try {
       const mapped = payments.map((p) => {
@@ -161,11 +163,11 @@ export function PaymentModal({ total, paymentMethods, onClose, onConfirm }) {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="bg-background rounded-2xl w-full max-w-2xl border border-surface shadow-2xl max-h-[92vh] flex flex-col">
+    <ModalShell onClose={onClose} className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <Form initialZero={true} onSubmit={e => { e.preventDefault(); return (handleConfirm)(); }} className="bg-background rounded-2xl w-full max-w-2xl border border-surface shadow-2xl max-h-[92vh] flex flex-col">
         <div className="p-6 border-b border-surface flex items-center justify-between shrink-0">
           <h2 className="text-primary font-bold text-2xl">Procesar Pago</h2>
-          <button onClick={onClose} className="text-foreground/60 hover:text-foreground transition-colors"><X size={24} /></button>
+          <button type="button" onClick={onClose} className="text-foreground/60 hover:text-foreground transition-colors"><X size={24} /></button>
         </div>
 
         <div className="p-6 space-y-6 overflow-y-auto">
@@ -186,12 +188,12 @@ export function PaymentModal({ total, paymentMethods, onClose, onConfirm }) {
                   <Tag size={16} className="text-foreground/50 shrink-0" />
                   <span className="text-foreground/70 font-medium text-sm shrink-0">Descuento:</span>
                   <div className="relative flex-1">
-                    <input
+                    <Input
                       type="number"
                       value={discountInput}
                       onChange={(e) => setDiscountInput(e.target.value)}
                       onFocus={(e) => e.target.select()}
-                      onKeyDown={(e) => e.key === "Enter" && applyDiscount()}
+                      onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); applyDiscount(); } }}
                       placeholder="0"
                       min="0"
                       max="100"
@@ -200,7 +202,7 @@ export function PaymentModal({ total, paymentMethods, onClose, onConfirm }) {
                     />
                     <span className="absolute right-3 top-1/2 -translate-y-1/2 text-foreground/50 font-bold text-sm">%</span>
                   </div>
-                  <button
+                  <button type="button"
                     onClick={applyDiscount}
                     disabled={!discountInput || parseFloat(discountInput) <= 0 || parseFloat(discountInput) > 100}
                     className="bg-secondary hover:brightness-125 disabled:bg-surface disabled:text-foreground/40 text-foreground font-bold px-4 py-2 rounded-lg text-sm transition-all shadow-sm shrink-0"
@@ -218,7 +220,7 @@ export function PaymentModal({ total, paymentMethods, onClose, onConfirm }) {
                     </div>
                     <div className="flex items-center gap-3">
                       <span className="text-success font-bold">-${discountAmount.toFixed(2)}</span>
-                      <button
+                      <button type="button"
                         onClick={removeDiscount}
                         className="text-foreground/40 hover:text-red-500 transition-colors"
                         title="Quitar descuento"
@@ -280,7 +282,7 @@ export function PaymentModal({ total, paymentMethods, onClose, onConfirm }) {
                 {accountEnabled ? "Saldo a cobrar ahora" : "Métodos de Pago"}
               </h3>
               {payments.length < paymentMethods.length && (
-                <button
+                <button type="button"
                   onClick={addPaymentMethod}
                   className="text-primary font-bold hover:text-foreground text-sm transition-colors"
                 >
@@ -323,7 +325,7 @@ export function PaymentModal({ total, paymentMethods, onClose, onConfirm }) {
                   <div className="flex-1">
                     <div className="relative">
                       <span className="absolute left-4 top-1/2 -translate-y-1/2 text-foreground/60 font-bold">$</span>
-                      <input
+                      <Input
                         type="number"
                         value={payment.amount}
                         onChange={(e) => updatePayment(index, "amount", e.target.value)}
@@ -340,7 +342,7 @@ export function PaymentModal({ total, paymentMethods, onClose, onConfirm }) {
                   </div>
 
                   {payments.length > 1 && (
-                    <button onClick={() => removePayment(index)} className="text-foreground/50 hover:text-red-500 p-3 transition-colors mt-1">
+                    <button type="button" onClick={() => removePayment(index)} className="text-foreground/50 hover:text-red-500 p-3 transition-colors mt-1">
                       <X size={20} />
                     </button>
                   )}
@@ -352,7 +354,7 @@ export function PaymentModal({ total, paymentMethods, onClose, onConfirm }) {
           {/* Cuenta corriente */}
           <div className="space-y-4">
             {!accountEnabled ? (
-              <button
+              <button type="button"
                 onClick={enableAccount}
                 className="w-full bg-surface hover:bg-primary/10 text-foreground font-bold py-3 rounded-xl border border-foreground/15 transition-all shadow-sm flex items-center justify-center gap-2"
               >
@@ -366,7 +368,7 @@ export function PaymentModal({ total, paymentMethods, onClose, onConfirm }) {
                     <NotebookPen size={18} className="text-secondary" />
                     Cuenta corriente
                   </h3>
-                  <button
+                  <button type="button"
                     onClick={disableAccount}
                     className="text-foreground/50 hover:text-red-500 transition-colors"
                     title="Quitar cuenta corriente"
@@ -380,7 +382,7 @@ export function PaymentModal({ total, paymentMethods, onClose, onConfirm }) {
                   <div className="flex gap-2">
                     <div className="relative flex-1">
                       <span className="absolute left-4 top-1/2 -translate-y-1/2 text-foreground/60 font-bold">$</span>
-                      <input
+                      <Input
                         type="number"
                         value={accountAmount}
                         onChange={(e) => setAccountAmount(e.target.value)}
@@ -390,7 +392,7 @@ export function PaymentModal({ total, paymentMethods, onClose, onConfirm }) {
                         min="0"
                       />
                     </div>
-                    <button
+                    <button type="button"
                       onClick={chargeFullToAccount}
                       className="bg-secondary hover:brightness-125 text-foreground font-bold px-4 rounded-lg transition-all shadow-sm shrink-0"
                     >
@@ -409,7 +411,7 @@ export function PaymentModal({ total, paymentMethods, onClose, onConfirm }) {
                           DNI {customer.document} · deuda previa ${Number(customer.debt || 0).toFixed(2)}
                         </p>
                       </div>
-                      <button
+                      <button type="button"
                         onClick={() => setShowCustomerPicker(true)}
                         className="text-primary hover:text-foreground font-bold text-sm transition-colors shrink-0"
                       >
@@ -417,7 +419,7 @@ export function PaymentModal({ total, paymentMethods, onClose, onConfirm }) {
                       </button>
                     </div>
                   ) : (
-                    <button
+                    <button type="button"
                       onClick={() => setShowCustomerPicker(true)}
                       className="w-full bg-background hover:bg-surface text-foreground font-bold py-3 rounded-lg border border-foreground/15 transition-all shadow-sm flex items-center justify-center gap-2"
                     >
@@ -432,11 +434,11 @@ export function PaymentModal({ total, paymentMethods, onClose, onConfirm }) {
         </div>
 
         <div className="p-6 border-t border-surface flex gap-4 shrink-0">
-          <button onClick={onClose} className="flex-1 bg-surface hover:bg-primary/10 text-foreground font-bold py-4 rounded-xl transition-all shadow-sm">
+          <button type="button" onClick={onClose} className="flex-1 bg-surface hover:bg-primary/10 text-foreground font-bold py-4 rounded-xl transition-all shadow-sm">
             Cancelar
           </button>
-          <button
-            onClick={handleConfirm}
+          <button type="submit"
+
             disabled={!canConfirm || submitting}
             className="flex-1 bg-secondary hover:brightness-125 disabled:bg-surface disabled:text-foreground/50 disabled:cursor-not-allowed text-foreground font-bold py-4 rounded-xl flex items-center justify-center gap-2 transition-all shadow-md shadow-secondary/20"
           >
@@ -444,7 +446,7 @@ export function PaymentModal({ total, paymentMethods, onClose, onConfirm }) {
             {submitting ? "Registrando..." : change > 0 ? `Confirmar venta — Vuelto $${change.toFixed(2)}` : "Confirmar venta"}
           </button>
         </div>
-      </div>
+      </Form>
 
       {showCustomerPicker && (
         <CustomerPickerModal
@@ -456,6 +458,6 @@ export function PaymentModal({ total, paymentMethods, onClose, onConfirm }) {
           }}
         />
       )}
-    </div>
+    </ModalShell>
   );
 }

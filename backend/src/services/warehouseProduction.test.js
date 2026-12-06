@@ -1,6 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calculateWarehouseProduction } from "./warehouseProduction.js";
+import { calculateWarehouseProduction, calculateWarehousePackaging } from "./warehouseProduction.js";
+
+test('faltantes de presentaciones comparten granel sin duplicarlo y separan productos adquiridos',()=>{
+ const bases=[{id:1,name:'Lavandina',unit:'L',mode:'bulk',stock_qty:40000},{id:2,name:'Gel',unit:'L',mode:'purchased',stock_qty:0}];
+ const presentations=[{id:1,base_id:1,name:'Lavandina 5 L',quantity_per_unit:5000},{id:2,base_id:1,name:'Lavandina 1 L',quantity_per_unit:1000},{id:3,base_id:2,name:'Gel',quantity_per_unit:250}];
+ const production={items:[{productId:'presentation:2',toProduce:20,oldestOrderAt:'2026-12-02'},{productId:'presentation:1',toProduce:7,oldestOrderAt:'2026-12-01'},{productId:'presentation:3',toProduce:4,oldestOrderAt:'2026-12-01'}]};
+ const rows=calculateWarehousePackaging(production,bases,presentations);
+ assert.equal(rows.find(r=>r.presentationId===1).assignedBulk,35000);
+ assert.equal(rows.find(r=>r.presentationId===2).assignedBulk,5000);
+ assert.equal(rows.find(r=>r.presentationId===2).toProduceQty,15000);
+ assert.equal(rows.filter(r=>r.baseId===1).reduce((sum,r)=>sum+r.assignedBulk,0),40000);
+ assert.equal(rows.find(r=>r.presentationId===3).toReceive,4);
+ assert.equal(rows.find(r=>r.presentationId===3).toProduceQty,0);
+ assert.equal(bases[0].stock_qty,40000,'calcular no reserva ni consume');
+});
 
 const order = (id, quantity, status = "confirmed", productId = 1) => ({
   id, status, createdAt: `2026-11-${String(id).padStart(2, "0")} 10:00:00`,

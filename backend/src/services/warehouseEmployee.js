@@ -11,10 +11,12 @@ export function employeeOrderInput(data,preview=false) {
   if(!Array.isArray(data.items)||!data.items.length) throw {status:400,message:'Agregá al menos un producto.'};
   for(const item of data.items) {
     fieldsOnly(item,['productId','quantity']);
+    const presentation=typeof item.productId==='string' && /^presentation:[1-9]\d*$/.test(item.productId);
     const liquid = typeof item.productId === 'string' && /^liquid:[1-9]\d*$/.test(item.productId);
     const productId = Number(item.productId);
     const quantity = Number(item.quantity);
-    if ((!liquid && (!Number.isSafeInteger(productId) || productId < 1 || !Number.isSafeInteger(quantity) || quantity < 1))
+    if ((!liquid && !presentation && (!Number.isSafeInteger(productId) || productId < 1 || !Number.isSafeInteger(quantity) || quantity < 1))
+      || (presentation && (!Number.isSafeInteger(quantity)||quantity<1))
       || (liquid && (!Number.isFinite(quantity) || quantity <= 0 || !Number.isSafeInteger(Math.round(quantity * 1000)) || Math.abs(quantity * 1000 - Math.round(quantity * 1000)) > 1e-6))) {
       throw {status:400,message:'La cantidad debe ser válida: unidades enteras o litros con hasta tres decimales.'};
     }
@@ -81,7 +83,7 @@ export function employeeOrder(order) {
     readyAt: order.readyAt, deliveredAt: order.deliveredAt, version: order.version,
     items: order.items.map((item) => ({
       id: item.id, productId: item.productId, productName: item.productName, quantity: item.quantity,
-      unit: item.unit, liquidProductId: item.liquidProductId,
+      unit: item.unit, liquidProductId: item.liquidProductId,presentationId:item.presentationId,unitsPerPack:item.unitsPerPack,code:item.code,snapshotPresentation:item.snapshotPresentation,
       status: item.status, preparationStatus: item.preparationStatus,
       ...(item.assignedStock == null ? {} : { assignedStock: item.assignedStock, availableStock: item.availableStock, toProduce: item.toProduce }),
     })),
@@ -90,10 +92,12 @@ export function employeeOrder(order) {
 
 export function employeeOperations(data) {
   return {
+    ...(data.packaging?{packaging:data.packaging}:{}),...(data.planning?{planning:data.planning}:{}),
     orders: data.orders.map(employeeOrder),
-    products: data.products.map(({ id, name, codbarra, stock, isAvailable, unit, containers, packTypeName, unitsPerPack }) => ({ id, name, codbarra, stock, isAvailable, unit, containers, packTypeName, unitsPerPack })),
+    products: data.products.map(({ id, name, codbarra, stock, isAvailable, unit, containers, packTypeName, unitsPerPack, volume, presentationId, baseId, category,version,liquidProductId,reservedStock,availableStock }) => ({ id, name, codbarra, stock, isAvailable, unit, containers, packTypeName, unitsPerPack,volume,presentationId,baseId,category,version,liquidProductId,reservedStock,availableStock })),
     customers: data.customers.map(employeeCustomer),
-    counts: { pending: data.counts.pending, inDelivery: data.counts.inDelivery, soldToday: data.counts.soldToday },
-    production: employeeProduction(data.production),
+    week: data.week,
+    counts: { soldWeek:data.counts.soldWeek, pending: data.counts.pending, inDelivery: data.counts.inDelivery, soldToday: data.counts.soldToday },
+    ...(data.production?{production:employeeProduction(data.production)}:{}),
   };
 }

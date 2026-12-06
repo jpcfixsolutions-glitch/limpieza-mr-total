@@ -1,0 +1,21 @@
+export const functionalUpdateMigration = {
+ id: '20261204_001_functional_update',
+ statements: [
+  "DROP INDEX IF EXISTS customers_unit_document_unique",
+  "DROP INDEX IF EXISTS customers_document_unique",
+  "CREATE UNIQUE INDEX customers_unit_document_unique ON customers(business_unit_id,document) WHERE document <> ''",
+  "CREATE TABLE mario_expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, owner_id INTEGER NOT NULL REFERENCES users(id), amount_cents INTEGER NOT NULL CHECK(amount_cents>0), reason TEXT NOT NULL, method TEXT NOT NULL CHECK(method IN ('cash','virtual')), occurred_at TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0, deleted_at TEXT, idempotency_key TEXT NOT NULL, UNIQUE(owner_id,idempotency_key))",
+  "CREATE INDEX mario_expenses_owner_date ON mario_expenses(owner_id,occurred_at) WHERE deleted_at IS NULL",
+  "CREATE TABLE warehouse_order_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL REFERENCES warehouse_orders(id), user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, operation TEXT NOT NULL, before_json TEXT NOT NULL, after_json TEXT NOT NULL, created_at TEXT NOT NULL)",
+  "CREATE INDEX warehouse_order_audit_order ON warehouse_order_audit(order_id,id)",
+  "ALTER TABLE warehouse_order_items ADD COLUMN removed_at TEXT",
+  "ALTER TABLE warehouse_order_items ADD COLUMN operational_status TEXT NOT NULL DEFAULT 'preparing' CHECK(operational_status IN ('preparing','ready','dispatched','delivered'))",
+  "ALTER TABLE warehouse_orders ADD COLUMN delivery_address TEXT",
+  "UPDATE warehouse_orders SET delivery_address=(SELECT address FROM warehouse_customer_details WHERE customer_id=warehouse_orders.customer_id)",
+  "UPDATE warehouse_order_items SET operational_status=CASE WHEN (SELECT delivered_at FROM warehouse_orders WHERE id=order_id) IS NOT NULL THEN 'delivered' WHEN (SELECT status FROM warehouse_orders WHERE id=order_id)='dispatched' THEN 'dispatched' ELSE preparation_status END",
+  "CREATE INDEX warehouse_orders_delivered_period ON warehouse_orders(business_unit_id,delivered_at)",
+  "CREATE INDEX warehouse_orders_ready_period ON warehouse_orders(business_unit_id,ready_at)",
+  "CREATE INDEX warehouse_orders_dispatch_period ON warehouse_orders(business_unit_id,dispatched_at)",
+  "INSERT OR IGNORE INTO app_settings(key,value) SELECT 'mario_owner_id',CAST(id AS TEXT) FROM users WHERE lower(email)='admin@mrtotal.com' AND role='admin'",
+ ],
+};

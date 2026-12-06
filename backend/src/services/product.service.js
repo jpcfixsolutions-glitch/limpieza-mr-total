@@ -1,3 +1,4 @@
+import {archivedWarehouseProducts} from './warehouseCatalogArchive.js';
 import { ProductModel } from "../models/product.model.js";
 import { ProductPriceTierModel } from "../models/productPriceTier.model.js";
 import { roundPriceUpToTen } from "../constants.js";
@@ -113,7 +114,8 @@ export const ProductService = {
     const rows = businessUnit?.id
       ? await ProductModel.findAllForUnit(businessUnit.id)
       : await ProductModel.findAll();
-    return attachTiers(businessUnit?.code === 'WAREHOUSE' ? rows.filter(row => row.inventoryConfigured) : rows);
+    const archived=businessUnit?.code==='WAREHOUSE'?await archivedWarehouseProducts(db,businessUnit.id):new Set();
+    return attachTiers(businessUnit?.code === 'WAREHOUSE' ? rows.filter(row => row.inventoryConfigured&&!archived.has(row.id)) : rows);
   },
 
   async getByCodbarra(codbarra, businessUnit = null, includeInactive = false) {
@@ -125,7 +127,8 @@ export const ProductService = {
         ? await ProductModel.findByCodbarraForUnitIncludingInactive(normalized, businessUnit.id)
         : await ProductModel.findByCodbarraForUnit(normalized, businessUnit.id)
       : await ProductModel.findByCodbarra(normalized);
-    if (!product || (businessUnit?.code === 'WAREHOUSE' && !product.inventoryConfigured)) throw { status: 404, message: "Producto no encontrado con ese código de barras." };
+    const archived=businessUnit?.code==='WAREHOUSE'?await archivedWarehouseProducts(db,businessUnit.id):new Set();
+    if (!product || (businessUnit?.code === 'WAREHOUSE' && (!product.inventoryConfigured||archived.has(product.id)))) throw { status: 404, message: "Producto no encontrado con ese código de barras." };
     return attachTiers(product);
   },
 

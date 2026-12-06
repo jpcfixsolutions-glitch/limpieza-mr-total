@@ -1,3 +1,5 @@
+import { activityDate, activityPeriod } from './accountingPeriod.js';
+export { activityDate, activityPeriod } from './accountingPeriod.js';
 import { materializeFixed, paymentParts, storeParts } from "./warehouseSettings.service.js";
 import { sql } from "drizzle-orm";
 import { getArgentinaTime } from "../db/timeUtils.js";
@@ -6,23 +8,6 @@ import { changeExpensePayment, paymentTimestamp } from './warehouseExpensePaymen
 
 const fail = (status, message) => { throw { status, message }; };
 const assertUnit = (unit) => { if (unit?.code !== "WAREHOUSE") fail(403, "Esta operación pertenece al Galpón."); };
-export function activityDate(value) {
-  const parsed = new Date(`${value}T12:00:00Z`);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value || "") || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) fail(400, "Fecha inválida.");
-  return value;
-}
-export function activityPeriod(period = "day", date = getArgentinaTime().datetime.slice(0, 10)) {
-  if (period === "all") return { period, start: null, end: null };
-  activityDate(date);
-  const start = new Date(`${date}T12:00:00Z`);
-  if (period === "week") start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7);
-  else if (period === "month") start.setUTCDate(1);
-  else if (period !== "day") fail(400, "Período inválido.");
-  const end = new Date(start);
-  if (period === "month") end.setUTCMonth(end.getUTCMonth() + 1);
-  else end.setUTCDate(end.getUTCDate() + (period === "week" ? 7 : 1));
-  return { period, start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
-}
 function cents(value, allowZero = false) {
   if (!["number", "string"].includes(typeof value) || String(value).trim() === "") fail(400, "Importe inválido.");
   const n = Number(value), c = Math.round(n * 100);
@@ -50,9 +35,12 @@ const dateFilter = (column, start, end) => start === null
 // Métodos históricos sin desglose se informan aparte, sin asignarlos arbitrariamente.
 function ledger(unitId, start, end) {
   return sql`WITH events AS (
-    SELECT substr(created_at,1,10) day, 1 orders, CAST(round(total*100) AS INTEGER) orderCents,
+    SELECT substr(created_at,1,10) day, 1 orders, 0 orderCents,
       0 cashCents, 0 transferCents, 0 otherCents, 0 expenseCents
     FROM warehouse_orders WHERE business_unit_id=${unitId} AND ${dateFilter("created_at", start, end)}
+    UNION ALL
+    SELECT substr(delivered_at,1,10),0,CAST(round(total*100) AS INTEGER),0,0,0,0
+    FROM warehouse_orders WHERE business_unit_id=${unitId} AND delivered_at IS NOT NULL AND status<>'cancelled' AND ${dateFilter("delivered_at", start, end)}
     UNION ALL
     SELECT substr(occurred_at,1,10),0,0,
       COALESCE((SELECT sum(base_cents+surcharge_cents) FROM warehouse_payment_parts p WHERE p.receipt_id=r.id AND p.kind='cash'),CASE WHEN NOT EXISTS(SELECT 1 FROM warehouse_payment_parts p WHERE p.receipt_id=r.id) THEN cash_cents ELSE 0 END),
@@ -93,6 +81,13 @@ export const WarehouseActivityService = {
       for (const day of days) for (const field of Object.keys(total)) total[field] += Number(day[field]);
       const statuses = await rows(tx, sql`SELECT CASE WHEN delivered_at IS NOT NULL THEN 'delivered' WHEN ready_at IS NOT NULL AND status IN ('confirmed','preparing') THEN 'ready' ELSE status END status,
         count(*) count FROM warehouse_orders WHERE business_unit_id=${unit.id} AND ${dateFilter("created_at", range.start, range.end)} GROUP BY 1`);
+      const [operations] = await rows(tx,sql`SELECT
+        SUM(CASE WHEN ${dateFilter('created_at',range.start,range.end)} THEN 1 ELSE 0 END) loaded,
+        SUM(CASE WHEN ready_at IS NOT NULL AND ${dateFilter('ready_at',range.start,range.end)} THEN 1 ELSE 0 END) prepared,
+        SUM(CASE WHEN dispatched_at IS NOT NULL AND ${dateFilter('dispatched_at',range.start,range.end)} THEN 1 ELSE 0 END) dispatched,
+        SUM(CASE WHEN delivered_at IS NOT NULL AND ${dateFilter('delivered_at',range.start,range.end)} THEN 1 ELSE 0 END) delivered,
+        SUM(CASE WHEN delivered_at IS NULL AND status NOT IN ('cancelled','draft') AND created_at<${range.start || '0000'} THEN 1 ELSE 0 END) previousPending
+        FROM warehouse_orders WHERE business_unit_id=${unit.id} AND status<>'cancelled'`);
       const allExpenses = await rows(tx, sql`SELECT e.*, f.due_date fixed_due_date, f.id occurrence_id FROM warehouse_expenses e
         LEFT JOIN warehouse_fixed_occurrences f ON f.expense_id=e.id WHERE e.business_unit_id=${unit.id} AND e.deleted_at IS NULL ORDER BY e.created_at DESC,e.id DESC`);
       const expenses = allExpenses.filter(e => range.start === null || ((e.status === 'paid' ? e.paid_at : e.occurred_at) >= range.start && (e.status === 'paid' ? e.paid_at : e.occurred_at) < range.end));
@@ -108,7 +103,10 @@ export const WarehouseActivityService = {
         if (!days.some(d=>d.day===day)) days.push(summarize({orders:0,orderCents:0,cashCents:0,transferCents:0,otherCents:0,expenseCents:0,day}));
       }
       days.sort((a,b)=>b.day.localeCompare(a.day));
-      return { allExpenses, pendingCents, pendingExpenses, ...range, summary: summarize(total), statuses, days, expenses };
+      const [accounts]=await rows(tx,sql`SELECT COALESCE(SUM(CASE WHEN type='cargo' THEN amount WHEN type IN ('pago','reversion_cargo') THEN -amount ELSE 0 END),0) debt,
+        COALESCE(SUM(CASE WHEN type='pago' AND ${dateFilter('created_at',range.start,range.end)} THEN amount ELSE 0 END),0) collected FROM account_movements WHERE business_unit_id=${unit.id}`);
+      const financeBreakdown={fixedPaidCents:expenses.filter(e=>e.status==='paid'&&e.occurrence_id).reduce((s,e)=>s+e.amount_cents,0),variablePaidCents:expenses.filter(e=>e.status==='paid'&&!e.occurrence_id).reduce((s,e)=>s+e.amount_cents,0),accountDebtCents:Math.max(0,Math.round(accounts.debt*100)),accountCollectedCents:Math.round(accounts.collected*100)};
+      return { financeBreakdown, operations, allExpenses, pendingCents, pendingExpenses, ...range, summary: summarize(total), statuses, days, expenses };
     });
   },
   async day(unit, date) {
@@ -119,9 +117,9 @@ export const WarehouseActivityService = {
       const orders = await rows(tx, sql`SELECT o.*, c.name customerName, c.last_name customerLastName,
         (SELECT COALESCE(sum(cash_cents+transfer_cents),0) FROM warehouse_receipts WHERE order_id=o.id) paidCents
         FROM warehouse_orders o LEFT JOIN customers c ON c.id=o.customer_id AND c.business_unit_id=o.business_unit_id
-        WHERE o.business_unit_id=${unit.id} AND o.created_at>=${range.start} AND o.created_at<${range.end} ORDER BY o.created_at DESC, o.id DESC`);
-      const items = await rows(tx, sql`SELECT i.* FROM warehouse_order_items i JOIN warehouse_orders o ON o.id=i.order_id
-        WHERE o.business_unit_id=${unit.id} AND o.created_at>=${range.start} AND o.created_at<${range.end}`);
+        WHERE o.business_unit_id=${unit.id} AND ((o.created_at>=${range.start} AND o.created_at<${range.end}) OR (o.delivered_at>=${range.start} AND o.delivered_at<${range.end})) ORDER BY o.created_at DESC, o.id DESC`);
+      const items = await rows(tx, sql`SELECT i.* FROM warehouse_order_items i JOIN warehouse_orders o ON o.id=i.order_id AND i.removed_at IS NULL
+        WHERE o.business_unit_id=${unit.id} AND ((o.created_at>=${range.start} AND o.created_at<${range.end}) OR (o.delivered_at>=${range.start} AND o.delivered_at<${range.end}))`);
       const receipts = await rows(tx, sql`SELECT r.*, CASE WHEN r.reversal_of_id IS NULL THEN 'receipt' ELSE 'refund' END kind,
         EXISTS(SELECT 1 FROM warehouse_receipts x WHERE x.reversal_of_id=r.id) reversed
         FROM warehouse_receipts r WHERE business_unit_id=${unit.id} AND occurred_at>=${range.start} AND occurred_at<${range.end} ORDER BY occurred_at DESC,id DESC`);

@@ -1,3 +1,4 @@
+import {Input, Form} from './FormControls.jsx';
 import { useState } from "react";
 import { ShieldCheck, Calendar, Settings, Play, RotateCcw, CheckCircle, XCircle, AlertTriangle } from "lucide-react";
 import { useSubscription } from "../modules/subscription/SubscriptionContext.jsx";
@@ -124,10 +125,10 @@ export function CreadorView() {
             <p className="text-foreground/70 font-medium text-sm">
               Se configura <span className="font-bold">una sola vez</span>. Cada mes, al superar este día, el sistema bloqueará automáticamente el acceso hasta que presiones "Reactivar". Los avisos de vencimiento aparecen 5 días antes del corte.
             </p>
-            <div className="flex flex-col sm:flex-row gap-3">
+            <Form onSubmit={e=>{e.preventDefault();return handleSaveCutoff();}} className="flex flex-col sm:flex-row gap-3">
               <div className="relative flex-1">
                 <Calendar size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-foreground/50" />
-                <input
+                <Input
                   type="number"
                   min="1"
                   max="31"
@@ -138,14 +139,14 @@ export function CreadorView() {
                 />
               </div>
               <button
-                onClick={handleSaveCutoff}
+                type="submit"
                 disabled={saving || !selectedDay}
                 className="flex items-center justify-center gap-2 bg-secondary hover:brightness-125 disabled:bg-background disabled:text-foreground/40 text-foreground font-bold px-6 py-3 rounded-xl transition-all shadow-md shadow-secondary/20 disabled:shadow-none"
               >
                 <Play size={18} />
                 {saving ? "Guardando..." : "Guardar día"}
               </button>
-            </div>
+            </Form>
           </div>
         </div>
 

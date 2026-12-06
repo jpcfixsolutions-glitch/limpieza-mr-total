@@ -1,3 +1,5 @@
+import {Input, Form} from './FormControls.jsx';
+import {ModalShell} from './ModalShell.jsx';
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { Search, Plus, Edit2, Trash2, AlertTriangle, X, Package, ScanBarcode, Tags, PackageMinus, ChevronDown } from "lucide-react";
 import { Loader } from "./Loader.jsx";
@@ -141,7 +143,7 @@ function ProductCategoryCombobox({ categories, value, onChange }) {
     }}>
       <div className="relative">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-foreground/60" size={18} aria-hidden="true" />
-        <input
+        <Input
           id="product-category"
           type="text"
           role="combobox"
@@ -670,7 +672,7 @@ export function InventarioView() {
       <div className="flex flex-col sm:flex-row gap-3 mb-4">
         <div className="flex-1 relative">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-foreground/60" size={20} />
-          <input
+          <Input
             type="text"
             placeholder="Buscar o escanear código de barras..."
             value={searchTerm}
@@ -695,7 +697,7 @@ export function InventarioView() {
           >
             <div className="relative">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-foreground/60" size={18} aria-hidden="true" />
-              <input
+              <Input
                 id="category-filter"
                 type="text"
                 role="combobox"
@@ -826,7 +828,7 @@ export function InventarioView() {
             <thead>
               <tr className="border-b border-foreground/15">
                 <th className="p-4 w-10">
-                  <input type="checkbox" checked={allVisibleSelected} onChange={toggleSelectAllVisible} className="accent-primary w-4 h-4" />
+                  <Input type="checkbox" checked={allVisibleSelected} onChange={toggleSelectAllVisible} className="accent-primary w-4 h-4" />
                 </th>
                 <th className="text-left text-foreground/80 font-bold p-4">Producto</th>
                 <th className="text-center text-foreground/80 font-bold p-4 whitespace-nowrap">Acciones</th>
@@ -885,7 +887,7 @@ export function InventarioView() {
                 return (
                   <tr key={product.id} className="border-b border-foreground/15 hover:bg-background/50 transition-colors">
                     <td className="p-4">
-                      <input type="checkbox" checked={selectedIds.includes(product.id)} onChange={() => toggleSelected(product.id)} className="accent-primary w-4 h-4" />
+                      <Input type="checkbox" checked={selectedIds.includes(product.id)} onChange={() => toggleSelected(product.id)} className="accent-primary w-4 h-4" />
                     </td>
                     <td className="p-4 min-w-[260px] max-w-[420px] align-top">
                       <span className="text-foreground font-bold block whitespace-normal break-words leading-snug" title={product.name}>
@@ -973,14 +975,14 @@ export function InventarioView() {
       {extractionModalOpen && <ProductExtractionModal products={inventory} onClose={() => setExtractionModalOpen(false)} onCreated={fetchData} />}
 
       {productModal.isOpen && productModal.item && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <div className="bg-background rounded-2xl w-full max-w-md border border-surface h-[calc(100dvh-2rem)] max-h-[860px] grid grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden shadow-2xl">
+        <ModalShell onClose={closeProductModal} className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+          <Form initialZero={productModal.isNew} onSubmit={e => { e.preventDefault(); return (handleSaveProduct)(); }} className="bg-background rounded-2xl w-full max-w-md border border-surface h-[calc(100dvh-2rem)] max-h-[860px] grid grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden shadow-2xl">
             <div className="p-6 border-b border-surface flex items-center justify-between bg-background relative z-10">
               <h2 className="text-primary font-bold text-2xl flex items-center gap-2">
                 <Package size={24} className="text-foreground" />
                 {productModal.isNew ? "Nuevo Producto" : "Editar Producto"}
               </h2>
-              <button onClick={closeProductModal} disabled={submitting} className="text-foreground/60 hover:text-foreground transition-colors disabled:opacity-50">
+              <button type="button" onClick={closeProductModal} disabled={submitting} className="text-foreground/60 hover:text-foreground transition-colors disabled:opacity-50">
                 <X size={24} />
               </button>
             </div>
@@ -991,7 +993,7 @@ export function InventarioView() {
               ].map(({ label, field, type, placeholder, numeric }) => (
                 <div key={field}>
                   <label className="text-foreground/80 font-bold text-sm block mb-2">{label}</label>
-                  <input
+                  <Input
                     type={type}
                     value={productModal.item[field] ?? ""}
                     onChange={(e) => {
@@ -1049,7 +1051,7 @@ export function InventarioView() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="text-foreground/80 font-bold text-sm block mb-2">Costo ($)</label>
-                  <input
+                  <Input
                     type="text"
                     inputMode="decimal"
                     autoComplete="off"
@@ -1069,7 +1071,7 @@ export function InventarioView() {
                 </div>
                 <div>
                   <label className="text-foreground/80 font-bold text-sm block mb-2">Precio minorista ($)</label>
-                  <input
+                  <Input
                     type="text"
                     inputMode="decimal"
                     autoComplete="off"
@@ -1093,7 +1095,7 @@ export function InventarioView() {
                 </div>
                 <div>
                   <label className="text-foreground/80 font-bold text-sm block mb-2">Precio mayorista ($)</label>
-                  <input
+                  <Input
                     type="text"
                     inputMode="decimal"
                     autoComplete="off"
@@ -1117,7 +1119,7 @@ export function InventarioView() {
                 </div>
                 <div>
                   <label className="text-foreground/80 font-bold text-sm block mb-2">Rentabilidad minorista (%)</label>
-                  <input
+                  <Input
                     type="text"
                     inputMode="decimal"
                     autoComplete="off"
@@ -1136,7 +1138,7 @@ export function InventarioView() {
                 </div>
                 <div>
                   <label className="text-foreground/80 font-bold text-sm block mb-2">Rentabilidad mayorista (%)</label>
-                  <input
+                  <Input
                     type="text"
                     inputMode="decimal"
                     autoComplete="off"
@@ -1189,7 +1191,7 @@ export function InventarioView() {
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="text-foreground/80 font-bold text-sm block mb-2">Unidades por bulto</label>
-                    <input
+                    <Input data-numeric
                       type="text"
                       inputMode="numeric"
                       autoComplete="off"
@@ -1205,7 +1207,7 @@ export function InventarioView() {
                   </div>
                   <div>
                     <label className="text-foreground/80 font-bold text-sm block mb-2">Precio bulto ($)</label>
-                    <input
+                    <Input
                       type="text"
                       inputMode="decimal"
                       autoComplete="off"
@@ -1246,7 +1248,7 @@ export function InventarioView() {
                   <div key={idx} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-end">
                     <div>
                       <label className="text-foreground/80 font-bold text-xs block mb-1">Cantidad</label>
-                      <input
+                      <Input data-numeric
                         type="text"
                         inputMode="numeric"
                         value={tier.quantity}
@@ -1264,7 +1266,7 @@ export function InventarioView() {
                     </div>
                     <div>
                       <label className="text-foreground/80 font-bold text-xs block mb-1">Precio ($)</label>
-                      <input
+                      <Input
                         type="text"
                         inputMode="decimal"
                         value={tier.price}
@@ -1303,7 +1305,7 @@ export function InventarioView() {
               {[{ label: "Stock actual (unidades)", field: "stock" }, { label: "Stock mínimo (unidades)", field: "minStock" }].map(({ label, field }) => (
                 <div key={field}>
                   <label className="text-foreground/80 font-bold text-sm block mb-2">{label}</label>
-                  <input
+                  <Input data-numeric
                     type="text"
                     inputMode="numeric"
                     value={productModal.item[field]}
@@ -1329,17 +1331,17 @@ export function InventarioView() {
               )}
             </fieldset>
             <div className="p-6 border-t border-surface flex gap-4 bg-background relative z-10">
-              <button onClick={closeProductModal} disabled={submitting} className="flex-1 bg-surface hover:bg-surface text-foreground font-bold py-4 rounded-xl transition-all shadow-sm disabled:opacity-50">Cancelar</button>
-              <button onClick={handleSaveProduct} disabled={submitting} className="flex-1 bg-secondary hover:brightness-125 disabled:bg-surface disabled:text-foreground/50 disabled:cursor-not-allowed text-foreground font-bold py-4 rounded-xl transition-all shadow-md">{submitting ? "Guardando..." : "Guardar"}</button>
+              <button type="button" onClick={closeProductModal} disabled={submitting} className="flex-1 bg-surface hover:bg-surface text-foreground font-bold py-4 rounded-xl transition-all shadow-sm disabled:opacity-50">Cancelar</button>
+              <button type="submit"  disabled={submitting} className="flex-1 bg-secondary hover:brightness-125 disabled:bg-surface disabled:text-foreground/50 disabled:cursor-not-allowed text-foreground font-bold py-4 rounded-xl transition-all shadow-md">{submitting ? "Guardando..." : "Guardar"}</button>
             </div>
-          </div>
-        </div>
+          </Form>
+        </ModalShell>
       )}
       {promotionModalOpen && <PromotionModal products={inventory} promotion={editingPromotion} onClose={() => { setPromotionModalOpen(false); setEditingPromotion(null); }} onCreated={(promotion) => setPromotions((current) => [...current.filter((item) => item.id !== promotion.id), promotion].sort((a, b) => a.name.localeCompare(b.name, "es")))} />}
 
       {/* Modal de confirmación de eliminación */}
       {deleteModal.isOpen && deleteModal.product && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+        <ModalShell onClose={() => setDeleteModal({ isOpen: false, product: null })} className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-background rounded-2xl w-full max-w-sm border border-surface shadow-2xl">
             <div className="p-6 flex flex-col items-center text-center gap-4">
               <div className="w-16 h-16 bg-red-500/15 rounded-full flex items-center justify-center">
@@ -1371,11 +1373,11 @@ export function InventarioView() {
               </button>
             </div>
           </div>
-        </div>
+        </ModalShell>
       )}
 
       {assignModal && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+        <ModalShell onClose={() => setAssignModal(null)} className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-background rounded-2xl w-full max-w-md border border-surface shadow-2xl">
             <div className="p-6 border-b border-surface flex items-center justify-between">
               <h2 className="text-primary font-bold text-xl">
@@ -1399,7 +1401,7 @@ export function InventarioView() {
               ))}
             </div>
           </div>
-        </div>
+        </ModalShell>
       )}
     </div>
   );

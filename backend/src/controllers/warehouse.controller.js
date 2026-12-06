@@ -12,6 +12,8 @@ function requestKey(req) {
 }
 
 export const WarehouseController = {
+  async reopenOrder(req,res) {try{res.json(await WarehouseService.reopenOrder(req.params.id,req.body,req.user.id,req.businessUnit));}catch(e){sendControllerError(res,e);}},
+  async updateCustomer(req,res) {try{res.json(await WarehouseService.updateCustomer(req.params.id,req.body,req.businessUnit));}catch(e){sendControllerError(res,e);}},
   async expenseStatus(req,res) { try { res.json(await WarehouseActivityService.changeExpenseStatus(req.businessUnit,req.params.id,req.body,req.user.id)); } catch(e) { sendControllerError(res,e); } },
   async settings(req,res) { try { res.set('Cache-Control','no-store').json(await WarehouseSettingsService.get(req.businessUnit)); } catch(e) { sendControllerError(res,e); } },
   async saveSetting(req,res) { try {
@@ -21,7 +23,7 @@ export const WarehouseController = {
   async settleFixed(req,res) { try { res.json(await WarehouseSettingsService.settle(req.businessUnit,req.params.id,req.body,req.user.id)); } catch(e) { sendControllerError(res,e); } },
   async operations(req, res) {
     try {
-      const data = await WarehouseService.operations(req.businessUnit);
+      const data = await WarehouseService.operations(req.businessUnit,null,{includeProduction:req.query.view!=='orders'});
       if (!isEmployee(req)) return res.set("Cache-Control", "no-store").json(data);
       // Conservar el bloqueo de acceso existente sin dar al empleado acceso
       // al módulo de configuración de suscripción ni a sus datos de pago.
@@ -54,24 +56,35 @@ export const WarehouseController = {
     } catch (e) { sendControllerError(res, e); }
   },
   async updateOrder(req, res) {
-    try { res.json(await WarehouseService.updateDraftOrder(req.params.id, req.body, req.businessUnit)); }
+    try {
+      let input=req.body;
+      if(isEmployee(req)) {
+        if(Object.keys(input).some(k=>!['items','observations','expectedVersion','liquidAllocations'].includes(k))) throw {status:403,message:'Sólo se permiten cambios operativos.'};
+        employeeStateInput({expectedVersion:input.expectedVersion,liquidAllocations:input.liquidAllocations},true);
+        if(!Array.isArray(input.items)) throw {status:400,message:'Agregá al menos un producto.'};
+        employeeOrderInput({items:input.items.map(({id,...item})=>item)},true);
+      }
+      const result=await WarehouseService.updateDraftOrder(req.params.id,input,req.businessUnit,req.user.id,isEmployee(req));
+      res.json(isEmployee(req)?employeeOrder(result):result);
+    }
     catch (e) { sendControllerError(res, e); }
   },
   async changeOrderStatus(req, res) {
     try {
       if (isEmployee(req) && !["preparing", "ready", "dispatched", "delivered"].includes(req.body.status)) return res.status(403).json({ message: "No tenés permiso para cancelar ni confirmar borradores." });
+      if(!Number.isSafeInteger(req.body.expectedVersion)) return res.status(400).json({message:"Actualizá el pedido antes de cambiar su estado."});
       if(isEmployee(req)) employeeStateInput(req.body, true);
-      const order = await WarehouseService.changeOrderStatus(req.params.id, req.body.status, req.user.id, req.businessUnit, req.body.expectedVersion, req.body.liquidAllocations);
+      const order = await WarehouseService.changeOrderStatus(req.params.id, req.body.status, req.user.id, req.businessUnit, req.body.expectedVersion, req.body.liquidAllocations,isEmployee(req));
       res.json(isEmployee(req) ? employeeOrder(order) : order);
     }
     catch (e) { sendControllerError(res, e); }
   },
   async changeItemStatus(req, res) {
-    try { if(isEmployee(req)) employeeStateInput(req.body);const order = await WarehouseService.changeItemStatus(req.params.id, req.params.itemId, req.body.status, req.businessUnit, req.body.expectedVersion); res.json(isEmployee(req) ? employeeOrder(order) : order); }
+    try { if(isEmployee(req)) employeeStateInput(req.body,true);const order = await WarehouseService.changeItemStatus(req.params.id, req.params.itemId, req.body.status, req.businessUnit, req.body.expectedVersion, req.user.id, req.body.liquidAllocations,isEmployee(req)); res.json(isEmployee(req) ? employeeOrder(order) : order); }
     catch (e) { sendControllerError(res, e); }
   },
   async updateStock(req, res) {
-    try { res.json(await WarehouseService.updateStock(req.params.id, req.body, req.user.id, req.businessUnit)); }
+    try { res.json(await WarehouseService.updateStock(req.params.id, req.body, req.user.id, req.businessUnit,isEmployee(req))); }
     catch (e) { sendControllerError(res, e); }
   },
   async listPurchases(req, res) { try { res.json(await WarehouseService.listPurchases(req.businessUnit)); } catch (e) { sendControllerError(res, e); } },

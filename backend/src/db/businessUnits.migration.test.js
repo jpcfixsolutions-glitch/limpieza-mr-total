@@ -32,6 +32,7 @@ before(async () => {
     "CREATE TABLE warehouse_order_items (id INTEGER PRIMARY KEY, order_id INTEGER, product_id INTEGER, product_name TEXT, quantity INTEGER, unit_price REAL, unit_cost REAL, total REAL)",
     "INSERT INTO warehouse_orders (id, business_unit_id, status, dispatched_at, created_at) VALUES (41, 2, 'dispatched', '2026-10-01 10:00:00', '2026-10-01 09:00:00'), (42, 2, 'confirmed', NULL, '2026-10-02 09:00:00')",
     "INSERT INTO warehouse_order_items VALUES (51, 41, 7, 'Producto histórico', 3, 250, 125.5, 750), (52, 42, 7, 'Producto histórico', 2, 250, 125.5, 500)",
+    "INSERT INTO users VALUES(10,'Mario','admin@mrtotal.com','x','admin',NULL),(11,'Mario','otro@test','x','admin',NULL)",
     "INSERT INTO products VALUES (7, 'Producto histórico', NULL, NULL, NULL, NULL, 125.5, 250, 1, NULL, 0, NULL, 23, 4, 'Package', 1, '2026-01-01')",
     "INSERT INTO transactions VALUES (3, 1, 500, 'completed', 0, 0, '01/01/2026', '10:00', '2026-01-01 10:00:00')",
     "INSERT INTO customers VALUES (5, 'Ana', 'Pérez', '123', NULL, 1, '2026-01-01')",
@@ -117,3 +118,5 @@ test("la migración conserva los datos históricos y los asigna al Local de form
   const oldItems = await client.execute("SELECT preparation_status, quantity FROM warehouse_order_items ORDER BY id");
   assert.deepEqual(oldItems.rows.map((row) => Array.from(row)), [["ready", 3], ["preparing", 2]]);
 });
+
+test('vincula Mario al ID de la cuenta indicada sin usar el nombre visible',async()=>{const setting=(await client.execute("SELECT value FROM app_settings WHERE key='mario_owner_id'")).rows[0];assert.equal(setting.value,'10');});

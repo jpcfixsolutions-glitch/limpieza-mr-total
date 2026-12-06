@@ -1,4 +1,5 @@
 import { and, eq, inArray, getTableColumns, sql } from 'drizzle-orm';
+import {archivedWarehouseProducts} from './warehouseCatalogArchive.js';
 import { db } from '../db/client.js';
 import { warehouseLiquidProducts as catalog, warehouseLiquidContainers as containers, warehouseLiquidMovements as movements, businessUnitProducts, products, users } from '../db/schema.js';
 import { runWarehouseTransaction } from './warehouseTransaction.js';
@@ -27,7 +28,7 @@ function normalize(rows) {
 }
 const expose = (row) => ({ ...row, capacity: row.capacityMl / 1000, content: row.contentMl / 1000 });
 export async function liquidInventory(executor = db, includeArchived = false) {
-  const products = await executor.select().from(catalog).where(eq(catalog.archived, includeArchived));
+  const products = await executor.select().from(catalog).where(includeArchived===null?undefined:eq(catalog.archived, includeArchived));
   const rows = products.length ? await executor.select().from(containers).where(inArray(containers.productId, products.map(p => p.id))) : [];
   return products.map(p => {
     const distribution = rows.filter(c => c.productId === p.id);
@@ -47,9 +48,11 @@ export const WarehouseLiquidsService = {
   async list(unit) { this.assert(unit); return liquidInventory(); },
   async legacy(unit) {
     this.assert(unit);
-    return db.select({id: products.id, name: products.name, stock: businessUnitProducts.stock})
+    const archived=await archivedWarehouseProducts(db,unit.id);
+    const rows=await db.select({id: products.id, name: products.name, stock: businessUnitProducts.stock})
       .from(businessUnitProducts).innerJoin(products,eq(products.id,businessUnitProducts.productId))
       .where(and(eq(businessUnitProducts.businessUnitId,unit.id),eq(businessUnitProducts.isAvailable,true)));
+    return rows.filter(p=>!archived.has(p.id));
   },
   assert(unit) { if (unit?.code !== 'WAREHOUSE') fail('Esta operación pertenece al Galpón.', 403); },
   async save(id, payload, userId, unit, employee = false) {
@@ -63,20 +66,23 @@ export const WarehouseLiquidsService = {
         return { duplicated: true };
       }
       const [before] = id ? await tx.select().from(catalog).where(eq(catalog.id, Number(id))) : [];
-      if (id && (!before || before.archived)) fail('Producto del Galpón no encontrado.', 404);
+      if (id && !before) fail('Producto del Galpón no encontrado.', 404);
+      if(before?.archived){const linked=await tx.all(sql`SELECT i.id FROM warehouse_order_items i JOIN warehouse_orders o ON o.id=i.order_id WHERE o.id=${Number(payload.orderId)||0} AND o.business_unit_id=${unit.id} AND o.delivered_at IS NULL AND o.status NOT IN ('draft','cancelled') AND i.liquid_product_id=${before.id} AND i.removed_at IS NULL AND i.operational_status IN ('preparing','ready')`);if(!linked.length)fail('El líquido archivado sólo admite ajustes dentro de su pedido activo.',409);if(Object.keys(payload).some(k=>!['containers','expectedVersion','notes','idempotencyKey','orderId'].includes(k)))fail('El producto archivado sólo admite ajustes físicos.',403);}
       if (before && payload.expectedVersion !== before.version) fail('El producto cambió en otra sesión. Actualizá antes de guardar.', 409);
-      if (employee && (!before || Object.keys(payload).some(k => !['containers','expectedVersion','notes','idempotencyKey'].includes(k)))) fail('Sólo podés modificar la distribución del stock.', 403);
+      if (employee && (!before || Object.keys(payload).some(k => !['containers','expectedVersion','notes','idempotencyKey','orderId'].includes(k)))) fail('Sólo podés modificar la distribución del stock.', 403);
+      if((employee||before?.archived)&&!String(payload.notes||'').trim())fail('El ajuste físico requiere un motivo.');
       const previous = before ? await tx.select().from(containers).where(eq(containers.productId, before.id)) : [];
       const rows = normalize(payload.containers ?? previous.map(expose));
+      if(before){const [demand]=await tx.all(sql`SELECT COALESCE(SUM(i.quantity),0)*1000 required FROM warehouse_order_items i JOIN warehouse_orders o ON o.id=i.order_id WHERE o.business_unit_id=${unit.id} AND o.status NOT IN ('draft','cancelled') AND o.delivered_at IS NULL AND i.removed_at IS NULL AND i.operational_status IN ('preparing','ready') AND i.liquid_product_id=${before.id}`);const oldMl=previous.filter(c=>c.location==='WAREHOUSE').reduce((n,c)=>n+c.contentMl,0),newMl=rows.filter(c=>c.location==='WAREHOUSE').reduce((n,c)=>n+c.contentMl,0);if(newMl<Math.min(oldMl,Number(demand.required)))fail('El ajuste compromete litros asignados a pedidos.',409);}
       const money = value => { const n = Number(value); if (!Number.isFinite(n) || n < 0) fail('Costo o precio inválido.'); return n; };
-      const data = employee ? {} : {
+      const data = employee||before?.archived ? {} : {
         name: String(payload.name ?? before?.name ?? '').trim(), barcode: String(payload.barcode ?? before?.barcode ?? '').trim() || null,
         category: String(payload.category ?? before?.category ?? '').trim(), cost: money(payload.cost ?? before?.cost ?? 0),
         price: money(payload.price ?? before?.price ?? 0), minStockMl: milliliters(payload.minStock ?? (before?.minStockMl ?? 0) / 1000),
       };
-      if (!employee && (!data.name || data.name.length > 160 || data.category.length > 100 || (data.barcode && !/^\d{1,60}$/.test(data.barcode)))) fail('Revisá nombre, categoría y código de barras.');
+      if (!employee&&!before?.archived && (!data.name || data.name.length > 160 || data.category.length > 100 || (data.barcode && !/^\d{1,60}$/.test(data.barcode)))) fail('Revisá nombre, categoría y código de barras.');
       const options = await tx.all(sql`SELECT type,name FROM warehouse_stock_options WHERE business_unit_id=${unit.id} AND active=1`);
-      if (!employee && data.category && data.category !== before?.category && !options.some(o=>o.type==='category' && o.name===data.category)) fail('Seleccioná una categoría activa de Configuración del Galpón.');
+      if (!employee&&!before?.archived && data.category && data.category !== before?.category && !options.some(o=>o.type==='category' && o.name===data.category)) fail('Seleccioná una categoría activa de Configuración del Galpón.');
       for (const row of rows) {
         if (row.kind !== 'Granel' && !previous.some(c=>c.kind===row.kind) && !options.some(o=>o.type==='container-type' && o.name===row.kind)) fail('Seleccioná un tipo de envase activo de Configuración del Galpón.');
       }
@@ -114,10 +120,11 @@ export const WarehouseLiquidsService = {
 };
 
 // La asignación explícita se elige al despachar. No se toma stock En Local.
-export async function dispatchLiquid(tx, item, allocations, userId, reversal = false) {
+export async function dispatchLiquid(tx, item, allocations, userId, reversal = false, operationKey = null) {
   const [p] = await tx.select().from(catalog).where(eq(catalog.id, item.liquidProductId));
-  if (!p || (!reversal && p.archived)) fail('Producto del Galpón no disponible.', 409);
-  const key = `${reversal ? 'return' : 'dispatch'}:liquid:${item.orderId}:${item.id}`;
+  if (!p) fail('Producto del Galpón no disponible.',409);
+  if(!reversal&&p.archived){const rows=await tx.all(sql`SELECT i.id FROM warehouse_order_items i JOIN warehouse_orders o ON o.id=i.order_id JOIN business_units u ON u.id=o.business_unit_id WHERE i.id=${item.id||0} AND i.order_id=${item.orderId||0} AND i.liquid_product_id=${p.id} AND i.removed_at IS NULL AND u.code='WAREHOUSE' AND o.delivered_at IS NULL AND o.status NOT IN ('draft','cancelled')`);if(!rows.length)fail('El producto archivado sólo puede completar su pedido activo.',409);}
+  const key = operationKey || `${reversal ? 'return' : 'dispatch'}:liquid:${item.orderId}:${item.id}`;
   const [duplicate] = await tx.select().from(movements).where(eq(movements.idempotencyKey, key));
   if (duplicate) return;
   const before = await tx.select().from(containers).where(eq(containers.productId, p.id));

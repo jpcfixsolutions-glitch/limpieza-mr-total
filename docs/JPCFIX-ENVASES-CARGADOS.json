@@ -1,0 +1,93 @@
+{
+  "verified": true,
+  "containers": [
+    {
+      "id": 1,
+      "name": "Envase de 250 ml",
+      "capacity_ml": 250,
+      "cost_cents": null,
+      "stock_units": 0,
+      "presentations": 4
+    },
+    {
+      "id": 2,
+      "name": "Envase de 470 ml",
+      "capacity_ml": 470,
+      "cost_cents": null,
+      "stock_units": 0,
+      "presentations": 2
+    },
+    {
+      "id": 3,
+      "name": "Envase de 500 ml",
+      "capacity_ml": 500,
+      "cost_cents": null,
+      "stock_units": 0,
+      "presentations": 2
+    },
+    {
+      "id": 4,
+      "name": "Envase de 800 ml",
+      "capacity_ml": 800,
+      "cost_cents": null,
+      "stock_units": 0,
+      "presentations": 1
+    },
+    {
+      "id": 5,
+      "name": "Envase de 900 ml",
+      "capacity_ml": 900,
+      "cost_cents": null,
+      "stock_units": 0,
+      "presentations": 10
+    },
+    {
+      "id": 6,
+      "name": "Envase de 1 L",
+      "capacity_ml": 1000,
+      "cost_cents": null,
+      "stock_units": 0,
+      "presentations": 10
+    },
+    {
+      "id": 7,
+      "name": "Envase de 2 L",
+      "capacity_ml": 2000,
+      "cost_cents": null,
+      "stock_units": 0,
+      "presentations": 1
+    },
+    {
+      "id": 8,
+      "name": "Envase de 5 L",
+      "capacity_ml": 5000,
+      "cost_cents": null,
+      "stock_units": 0,
+      "presentations": 21
+    },
+    {
+      "id": 9,
+      "name": "Envase de 10 L",
+      "capacity_ml": 10000,
+      "cost_cents": null,
+      "stock_units": 0,
+      "presentations": 1
+    }
+  ],
+  "linkedPresentations": 52,
+  "pending": [
+    {
+      "id": 39,
+      "name": "INSECTICIDA (K-OTRINA) BASE CUCARACHA"
+    },
+    {
+      "id": 40,
+      "name": "INSECTICIDA (K-OTRINA) BASE ALACRÁN"
+    }
+  ],
+  "pricesAndProductStock": "unchanged; checked transactionally against complete previous rows",
+  "localAndOtherTables": "unchanged; checked transactionally",
+  "backup": "backend/.backups/pre-envases-catalogo-20261206.db",
+  "rehearsal": "9 created,52 linked; retry:0 created,0 linked,52 unchanged",
+  "browserChecks": 15
+}

@@ -1,0 +1,323 @@
+{
+  "generatedAt": "2026-12-05T22:02:11.062Z",
+  "sourceUnchanged": true,
+  "productionMigrated": false,
+  "tablesChecked": 57,
+  "idempotent": true,
+  "integrity": "ok",
+  "foreignKeys": "ok",
+  "preserved": [
+    {
+      "table": "account_movements",
+      "rowsBefore": 54,
+      "rowsAfter": 54,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "account_payment_details",
+      "rowsBefore": 16,
+      "rowsAfter": 16,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "app_migrations",
+      "rowsBefore": 27,
+      "rowsAfter": 29,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "app_settings",
+      "rowsBefore": 4,
+      "rowsAfter": 4,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "business_unit_products",
+      "rowsBefore": 2814,
+      "rowsAfter": 2814,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "business_units",
+      "rowsBefore": 2,
+      "rowsAfter": 2,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "cash_registers",
+      "rowsBefore": 30,
+      "rowsAfter": 30,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "categories",
+      "rowsBefore": 78,
+      "rowsAfter": 78,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "customers",
+      "rowsBefore": 22,
+      "rowsAfter": 22,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "daily_expenses",
+      "rowsBefore": 45,
+      "rowsAfter": 45,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "fixed_expenses",
+      "rowsBefore": 7,
+      "rowsAfter": 7,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "internal_withdrawals",
+      "rowsBefore": 0,
+      "rowsAfter": 0,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "inventory_movements",
+      "rowsBefore": 2258,
+      "rowsAfter": 2258,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "inventory_transfers",
+      "rowsBefore": 0,
+      "rowsAfter": 0,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "local_expense_audit",
+      "rowsBefore": 74,
+      "rowsAfter": 74,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "local_expense_cleanup_audit",
+      "rowsBefore": 1,
+      "rowsAfter": 1,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "local_expense_payments",
+      "rowsBefore": 33,
+      "rowsAfter": 33,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "mario_expenses",
+      "rowsBefore": 0,
+      "rowsAfter": 0,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "pack_types",
+      "rowsBefore": 9,
+      "rowsAfter": 9,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "payment_methods",
+      "rowsBefore": 4,
+      "rowsAfter": 4,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "price_groups",
+      "rowsBefore": 10,
+      "rowsAfter": 10,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "product_extraction_items",
+      "rowsBefore": 7,
+      "rowsAfter": 7,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "product_extractions",
+      "rowsBefore": 5,
+      "rowsAfter": 5,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "product_price_tiers",
+      "rowsBefore": 0,
+      "rowsAfter": 0,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "products",
+      "rowsBefore": 1636,
+      "rowsAfter": 1636,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "promotion_items",
+      "rowsBefore": 7,
+      "rowsAfter": 7,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "promotions",
+      "rowsBefore": 3,
+      "rowsAfter": 3,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "stock_modifications",
+      "rowsBefore": 790,
+      "rowsAfter": 790,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "subscription_config",
+      "rowsBefore": 1,
+      "rowsAfter": 1,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "transaction_items",
+      "rowsBefore": 1344,
+      "rowsAfter": 1344,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "transaction_payments",
+      "rowsBefore": 650,
+      "rowsAfter": 650,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "transactions",
+      "rowsBefore": 637,
+      "rowsAfter": 637,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "users",
+      "rowsBefore": 4,
+      "rowsAfter": 4,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "warehouse_customer_details",
+      "rowsBefore": 3,
+      "rowsAfter": 3,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "warehouse_expense_audit",
+      "rowsBefore": 2,
+      "rowsAfter": 2,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "warehouse_expenses",
+      "rowsBefore": 2,
+      "rowsAfter": 2,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "warehouse_fixed_expenses",
+      "rowsBefore": 3,
+      "rowsAfter": 3,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "warehouse_fixed_occurrences",
+      "rowsBefore": 2,
+      "rowsAfter": 2,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "warehouse_liquid_containers",
+      "rowsBefore": 44,
+      "rowsAfter": 44,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "warehouse_liquid_movements",
+      "rowsBefore": 116,
+      "rowsAfter": 116,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "warehouse_liquid_products",
+      "rowsBefore": 63,
+      "rowsAfter": 63,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "warehouse_order_audit",
+      "rowsBefore": 0,
+      "rowsAfter": 0,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "warehouse_order_items",
+      "rowsBefore": 1,
+      "rowsAfter": 1,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "warehouse_orders",
+      "rowsBefore": 1,
+      "rowsAfter": 1,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "warehouse_payment_methods",
+      "rowsBefore": 2,
+      "rowsAfter": 2,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "warehouse_payment_parts",
+      "rowsBefore": 0,
+      "rowsAfter": 0,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "warehouse_purchase_items",
+      "rowsBefore": 0,
+      "rowsAfter": 0,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "warehouse_purchases",
+      "rowsBefore": 0,
+      "rowsAfter": 0,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "warehouse_receipts",
+      "rowsBefore": 0,
+      "rowsAfter": 0,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "warehouse_settings_audit",
+      "rowsBefore": 4,
+      "rowsAfter": 4,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "warehouse_stock_options",
+      "rowsBefore": 74,
+      "rowsAfter": 74,
+      "originalRowsPreserved": true
+    },
+    {
+      "table": "warehouse_stock_options_audit",
+      "rowsBefore": 87,
+      "rowsAfter": 87,
+      "originalRowsPreserved": true
+    }
+  ]
+}

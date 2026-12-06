@@ -1,0 +1,10 @@
+import {useEffect,useState} from 'react';
+import api from '../../services/api.js';
+import {WarehouseModal} from './WarehouseModal.jsx';
+import {catalogButton as button,catalogNumber as number} from './WarehouseCatalogForms.jsx';
+
+export function WarehouseProductMovements({product,onClose}){
+ const [page,setPage]=useState(1),[rows,setRows]=useState([]),[more,setMore]=useState(false),[error,setError]=useState(''),[loading,setLoading]=useState(false);
+ useEffect(()=>{const controller=new AbortController();setLoading(true);setError('');api.get('/warehouse/catalog/operations',{params:{page},signal:controller.signal}).then(({data})=>{if(controller.signal.aborted)return;setMore(data.rows.length===50);setRows(data.rows.flatMap(row=>{const changes=JSON.parse(row.snapshot_json).changes||[],relevant=changes.filter(c=>c.entity==='presentation'&&c.id===product.id||c.entity==='base'&&c.id===product.base_id);return relevant.length?[{...row,changes:relevant}]:[];}));}).catch(e=>{if(!controller.signal.aborted)setError(e.response?.data?.message||'No se pudieron cargar los movimientos.');}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});return()=>controller.abort();},[product.id,product.base_id,page]);
+ return <WarehouseModal title={'Movimientos físicos · '+product.name} onClose={onClose}>{loading?<p>Cargando movimientos…</p>:<>{error&&<p role="alert">{error}</p>}{rows.map(row=><article key={row.id} className="border-b border-foreground/15 py-3"><p className="font-bold">{row.occurred_at} · {row.operation}</p><p>{row.reason}</p>{row.changes.map((c,i)=><p key={i}>{c.entity==='base'?'Granel compartido':'Unidades envasadas'}: {number(c.before)} → {number(c.after)}{c.entity==='base'?' (ml / unidad base)':' u.'}</p>)}</article>)}{!rows.length&&!error&&<p>No hay movimientos de este producto en esta página.</p>}</>}<div className="flex gap-3 items-center mt-4"><button type="button" className={button} disabled={page===1||loading} onClick={()=>setPage(p=>p-1)}>Anterior</button><span>Página {page}</span><button type="button" className={button} disabled={!more||loading} onClick={()=>setPage(p=>p+1)}>Siguiente</button></div></WarehouseModal>;
+}

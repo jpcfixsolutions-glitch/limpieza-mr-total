@@ -1,3 +1,5 @@
+import {ModalShell} from './ModalShell.jsx';
+import {Input} from './FormControls.jsx';
 import { Plus, Minus, Trash2, CreditCard, X } from "lucide-react";
 import { useState } from "react";
 import { maxQuantityForLine, saleLabel } from "../../utils/pack.js";
@@ -40,7 +42,7 @@ export function CartSidebar({ items, onUpdateQuantity, onRemoveItem, onCheckout,
                 >
                   <Minus size={16} />
                 </button>
-                <input
+                <Input
                   type="text"
                   inputMode="numeric"
                   value={quantityValue}
@@ -110,7 +112,7 @@ export function CartSidebar({ items, onUpdateQuantity, onRemoveItem, onCheckout,
 
       {/* Drawer desde abajo — móvil */}
       {isMobileOpen && (
-        <div className="fixed inset-0 z-50 md:hidden">
+        <ModalShell onClose={onMobileClose} className="fixed inset-0 z-50 md:hidden">
           <div
             className="absolute inset-0 bg-black/70 backdrop-blur-sm"
             onClick={onMobileClose}
@@ -138,7 +140,7 @@ export function CartSidebar({ items, onUpdateQuantity, onRemoveItem, onCheckout,
             {ItemsList()}
             <Footer />
           </div>
-        </div>
+        </ModalShell>
       )}
     </>
   );

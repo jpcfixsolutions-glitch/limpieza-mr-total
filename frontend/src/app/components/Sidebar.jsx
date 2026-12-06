@@ -16,6 +16,8 @@ export function Sidebar({ activeView, onViewChange, role, onLogout, businessUnit
   const warehouseMenuItems = [
     { id: "warehouse-home", icon: Home, label: "Inicio", roles: ["admin", "EMPLEADO_GALPON"] },
     { id: "warehouse-orders", icon: ClipboardList, label: "Pedidos", roles: ["admin", "EMPLEADO_GALPON"] },
+    { id: "warehouse-production", icon: ClipboardList, label: "Producción", roles: ["admin", "EMPLEADO_GALPON"] },
+    { id: "warehouse-delivery", icon: Warehouse, label: "Reparto", roles: ["admin", "EMPLEADO_GALPON"] },
     { id: "warehouse-stock", icon: Package, label: role === "EMPLEADO_GALPON" ? "Stock" : "Stock e insumos", roles: ["admin", "EMPLEADO_GALPON"] },
     { id: "warehouse-customers", icon: NotebookPen, label: "Clientes y cuentas", roles: ["admin"] },
     { id: "warehouse-settings", icon: Settings, label: "Configuración", roles: ["admin"] },

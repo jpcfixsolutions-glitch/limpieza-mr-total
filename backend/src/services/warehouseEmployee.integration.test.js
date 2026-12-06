@@ -34,7 +34,7 @@ before(async () => {
     "CREATE TABLE transaction_items (id INTEGER PRIMARY KEY AUTOINCREMENT, transaction_id INTEGER NOT NULL, product_id INTEGER, promotion_id INTEGER, product_name TEXT NOT NULL, unit_cost REAL, category_name TEXT, price REAL NOT NULL, quantity INTEGER NOT NULL, total REAL NOT NULL, sale_mode TEXT NOT NULL, pack_size INTEGER NOT NULL, promotion_composition TEXT)",
     "CREATE TABLE promotions (id INTEGER PRIMARY KEY, name TEXT NOT NULL, description TEXT, price REAL NOT NULL, is_available INTEGER NOT NULL, created_at TEXT)",
     "CREATE TABLE promotion_items (id INTEGER PRIMARY KEY, promotion_id INTEGER NOT NULL, product_id INTEGER NOT NULL, quantity INTEGER NOT NULL, UNIQUE(promotion_id, product_id))",
-    "CREATE TABLE customers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, last_name TEXT NOT NULL, document TEXT NOT NULL, phone TEXT, is_active INTEGER NOT NULL, created_at TEXT, business_unit_id INTEGER, internal_code TEXT, is_internal INTEGER NOT NULL DEFAULT 0, UNIQUE(business_unit_id, document))",
+    "CREATE TABLE customers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, last_name TEXT NOT NULL, document TEXT NOT NULL, phone TEXT, is_active INTEGER NOT NULL, created_at TEXT, business_unit_id INTEGER, internal_code TEXT, is_internal INTEGER NOT NULL DEFAULT 0, CHECK(length(name)>0))",
     "CREATE TABLE account_movements (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER NOT NULL, type TEXT NOT NULL, amount REAL NOT NULL, transaction_id INTEGER, method_name TEXT, detail TEXT, register_id INTEGER, user_id INTEGER, created_at TEXT, business_unit_id INTEGER, source_type TEXT, source_id TEXT, reversal_of_movement_id INTEGER, idempotency_key TEXT)",
     "CREATE TABLE account_payment_details (id INTEGER PRIMARY KEY AUTOINCREMENT, account_movement_id INTEGER NOT NULL, payment_method_id INTEGER, method_name TEXT NOT NULL, amount REAL NOT NULL)",
     "CREATE UNIQUE INDEX account_movements_source_unique ON account_movements(business_unit_id, source_type, source_id, type) WHERE source_type IS NOT NULL",
@@ -67,6 +67,14 @@ before(async () => {
   ], "write");
   const { warehouseLiquidsMigration } = await import("../db/warehouseLiquidsMigration.js");
   await client.batch(warehouseLiquidsMigration.statements, "write");
+  await client.execute("CREATE TABLE IF NOT EXISTS app_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)");
+  const { functionalUpdateMigration } = await import('../db/functionalUpdateMigration.js');
+  await client.batch(functionalUpdateMigration.statements,'write');
+  const {warehouseCatalogMigration}=await import('../db/warehouseCatalogMigration.js');
+  await client.batch(warehouseCatalogMigration.statements,'write');
+  await client.batch((await import('../db/warehouseProductionTasksMigration.js')).warehouseProductionTasksMigration.statements,'write');
+  const {warehouseStockOptionsMigration}=await import('../db/warehouseStockOptionsMigration.js');
+  await client.batch(warehouseStockOptionsMigration.statements,'write');
 });
 
 after(async () => { client?.close(); if (directory) await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
@@ -105,6 +113,7 @@ test("Empleado del galpón: alta, sesión, permisos mínimos, stock auditado y e
   const adminHeaders = { Authorization: `Bearer ${jwt.sign({ id: 1, role: "admin" }, process.env.JWT_SECRET)}`, "Content-Type": "application/json", "X-Business-Unit": "LOCAL" };
   let employee, employeeHeaders;
   const request = (path, method = "GET", body, headers = employeeHeaders) => fetch(`${url}${path}`, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const adminStock=(path,method,body)=>request(path,method,body,{...adminHeaders,"X-Business-Unit":"WAREHOUSE"});
   try {
     await t.test("el administrador crea el rol y el empleado inicia sesión con credenciales propias", async () => {
       const created = await request("/auth/register", "POST", { name: "Empleado Operativo", email: "empleado@test", password: "test-only-password", role: "EMPLEADO_GALPON" }, adminHeaders);
@@ -162,7 +171,7 @@ test("Empleado del galpón: alta, sesión, permisos mínimos, stock auditado y e
         ["/transactions/1"], ["/transactions", "POST", {}], ["/stats/activity-log"], ["/inventory/movements"], ["/inventory/transfers", "POST", {}],
         ["/business-units"], ["/subscription/status"], ["/payment-methods"], ["/price-groups"], ["/pack-types"], ["/promotions"], ["/fixed-expenses"], ["/daily-expenses"], ["/internal-withdrawals", "POST", {}], ["/product-extractions"],
         ["/warehouse/stats"], ["/warehouse/purchases"], ['/warehouse/settings'],['/warehouse/expenses','POST',{}],['/warehouse/expenses/1/status','PATCH',{}],['/warehouse/orders/1/receipts','POST',{}],
-        [`/warehouse/orders/${first.id}`, "PUT", { items: [] }], [`/warehouse/orders/${first.id}`, "DELETE"],
+        [`/warehouse/orders/${first.id}`, "DELETE"],
         [`/warehouse/orders/${first.id}/status`, "PATCH", { status: "cancelled" }], [`/warehouse/orders/${first.id}/status`, "PATCH", { status: "confirmed" }],
       ];
       for (const [path, method = "GET", body] of denied) assert.equal((await request(path, method, body)).status, 403, `${method} ${path}`);
@@ -172,30 +181,31 @@ test("Empleado del galpón: alta, sesión, permisos mínimos, stock auditado y e
       assert.equal((await request("/products", "GET", undefined, cashierHeaders)).status, 200, "el cajero conserva el catálogo del Local");
     });
 
-    await t.test("actualiza sólo cantidades, audita al empleado, recalcula faltantes y evita duplicados", async () => {
+    await t.test("ajustes justificados, faltantes e idempotencia", async () => {
+      assert.equal((await request('/warehouse/stock/1','PATCH',{stock:35,expectedStock:20,idempotencyKey:'forbidden-worker-adjust'})).status,400);
       const localBefore = await stock(1, 1);
       const form = { stock: 35, expectedStock: 20, idempotencyKey: "employee-stock-1" };
-      const saved = await request("/warehouse/stock/1", "PATCH", form);
+      const saved = await adminStock("/warehouse/stock/1", "PATCH", form);
       assert.equal(saved.status, 200);
       assert.equal((await saved.json()).stock, 35);
-      const retry = await request("/warehouse/stock/1", "PATCH", form);
+      const retry = await adminStock("/warehouse/stock/1", "PATCH", form);
       assert.equal(retry.status, 200);
       assert.equal((await retry.json()).duplicated, true);
       assert.equal((await (await request("/warehouse/operations")).json()).production.items[0].toProduce, 10);
-      const audit = await client.execute({ sql: "SELECT user_id, business_unit_id, stock_before, stock_after, created_at FROM inventory_movements WHERE idempotency_key = ?", args: [`warehouse-stock:${employee.id}:employee-stock-1`] });
+      const audit = await client.execute({ sql: "SELECT user_id, business_unit_id, stock_before, stock_after, created_at FROM inventory_movements WHERE idempotency_key = ?", args: [`warehouse-stock:1:employee-stock-1`] });
       assert.equal(audit.rows.length, 1);
-      assert.equal(audit.rows[0].user_id, employee.id); assert.equal(audit.rows[0].business_unit_id, 2);
+      assert.equal(audit.rows[0].user_id, 1); assert.equal(audit.rows[0].business_unit_id, 2);
       assert.equal(audit.rows[0].stock_before, 20); assert.equal(audit.rows[0].stock_after, 35); assert.ok(audit.rows[0].created_at);
       for (const invalid of [{ ...form, price: 1 }, { ...form, name: "Cambio" }, { ...form, cost: 1 }, { ...form, stock: -1 }, { ...form, stock: 1.5 }, { ...form, stock: "35" }, { stock: 36 }, { ...form, isAvailable: false }]) {
-        assert.equal((await request("/warehouse/stock/1", "PATCH", invalid)).status, 400);
+        assert.equal((await adminStock("/warehouse/stock/1", "PATCH", invalid)).status, 400);
       }
-      assert.equal((await request("/warehouse/stock/1", "PATCH", { stock: 45, expectedStock: 20, idempotencyKey: "stale-stock" })).status, 409);
+      assert.equal((await adminStock("/warehouse/stock/1", "PATCH", { stock: 45, expectedStock: 20, idempotencyKey: "stale-stock" })).status, 409);
       assert.equal(await stock(1, 1), localBefore);
       const product = await client.execute("SELECT sale_price, cost FROM business_unit_products WHERE business_unit_id = 2 AND product_id = 1");
       assert.equal(product.rows[0].sale_price, 18); assert.equal(product.rows[0].cost, 8);
       const concurrent = await Promise.all([
-        request("/warehouse/stock/1", "PATCH", { stock: 40, expectedStock: 35, idempotencyKey: "race-a" }),
-        request("/warehouse/stock/1", "PATCH", { stock: 45, expectedStock: 35, idempotencyKey: "race-b" }),
+        adminStock("/warehouse/stock/1", "PATCH", { stock: 40, expectedStock: 35, idempotencyKey: "race-a" }),
+        adminStock("/warehouse/stock/1", "PATCH", { stock: 45, expectedStock: 35, idempotencyKey: "race-b" }),
       ]);
       assert.deepEqual(concurrent.map((response) => response.status).sort(), [200, 409]);
     });
@@ -211,6 +221,10 @@ test("Empleado del galpón: alta, sesión, permisos mínimos, stock auditado y e
       assert.ok(order.deliveredAt);
       const persisted = (await (await request("/warehouse/operations")).json()).orders.find((row) => row.id === order.id);
       assert.equal(persisted.status, "delivered"); assert.equal(persisted.deliveredAt, order.deliveredAt);
+      const reducedResponse=await request('/warehouse/operations?view=orders');assert.equal(reducedResponse.status,200);
+      const reduced=await reducedResponse.json();noEconomics(reduced);
+      for(const key of ['planning','production','packaging'])assert.equal(Object.hasOwn(reduced,key),false);
+      assert.equal(reduced.orders.find(row=>row.id===order.id).deliveredAt,order.deliveredAt);
       const count = await client.execute("SELECT count(*) AS n FROM warehouse_orders"); assert.equal(count.rows[0].n, 2);
     });
 
@@ -221,55 +235,25 @@ test("Empleado del galpón: alta, sesión, permisos mínimos, stock auditado y e
       const product=snapshot.products.find(p=>p.id===2);
       assert.equal(product.packTypeName,'LAV. X 1 LITRO');assert.equal(product.unitsPerPack,1);noEconomics(snapshot);
       const localBefore=await stock(1,2),warehouseBefore=await stock(2,2);
-      const increased=await request('/warehouse/stock/2','PATCH',{stock:warehouseBefore+4,expectedStock:warehouseBefore,idempotencyKey:'liters-in'});
+      const increased=await adminStock('/warehouse/stock/2','PATCH',{stock:warehouseBefore+4,expectedStock:warehouseBefore,idempotencyKey:'liters-in'});
       assert.equal(increased.status,200);noEconomics(await increased.json());
-      assert.equal((await request('/warehouse/stock/2','PATCH',{stock:warehouseBefore,expectedStock:warehouseBefore+4,idempotencyKey:'liters-out'})).status,200);
+      assert.equal((await adminStock('/warehouse/stock/2','PATCH',{stock:warehouseBefore,expectedStock:warehouseBefore+4,idempotencyKey:'liters-out'})).status,200);
       assert.equal(await stock(1,2),localBefore);
       await client.execute("INSERT INTO products(id,name,cost,price,units_per_pack,stock,min_stock,icon,is_available,use_suggested_price) VALUES(99,'Sólo local',1,2,1,7,0,'Package',1,0)");
       await client.execute("INSERT INTO business_unit_products(business_unit_id,product_id,stock,min_stock,cost,sale_price,wholesale_price,is_available,fulfillment_mode) VALUES(1,99,7,0,1,2,0,1,'OWN_STOCK')");
-      assert.equal((await request('/warehouse/stock/99','PATCH',{stock:8,expectedStock:7,idempotencyKey:'forbidden-local'})).status,404);
+      assert.equal((await adminStock('/warehouse/stock/99','PATCH',{stock:8,expectedStock:7,idempotencyKey:'forbidden-local'})).status,404);
       assert.equal(await stock(1,99),7);assert.ok(!(await (await request('/warehouse/operations')).json()).products.some(p=>p.id===99));
     });
 
-    await t.test('crea clientes y pedidos compartidos, sin precios en API ni faltantes duplicados',async()=>{
-      const customerData={name:'Cliente del empleado',phone:'+54 351 123 8899',address:'Dirección operativa 123'};
-      const customerResponse=await request('/warehouse/customers','POST',customerData);assert.equal(customerResponse.status,201);
-      const customer=await customerResponse.json();noEconomics(customer);
-      assert.equal((await (await request('/warehouse/customers','POST',customerData)).json()).id,customer.id);
-      const before=await (await request('/warehouse/operations')).json();
-      assert.ok(before.customers.some(c=>c.id===customer.id&&c.address===customerData.address));
-      const missingBefore=before.production.items.find(i=>i.productId===1)?.toProduce||0;
-      const stockBefore=await stock(2,1),localBefore=await stock(1,1);
-      const input={customerId:customer.id,status:'confirmed',items:[{productId:1,quantity:100},{productId:2,quantity:2}],observations:'Preparar para entrega',idempotencyKey:'employee-order-created'};
-      const previewResponse=await request('/warehouse/production-preview','POST',{items:input.items});assert.equal(previewResponse.status,200);
-      const preview=await previewResponse.json();noEconomics(preview);
-      assert.equal(preview.production.items.find(i=>i.productId===1).toProduce,missingBefore+100);
-      const response=await request('/warehouse/orders','POST',input);assert.equal(response.status,201);
-      const created=await response.json();noEconomics(created);assert.equal(created.userId,employee.id);assert.equal(created.status,'confirmed');assert.ok(created.createdAt);
-      assert.equal((await (await request('/warehouse/orders','POST',input)).json()).id,created.id);
-      const raw=(await client.execute({sql:'SELECT total,user_id,charge_to_account,created_at FROM warehouse_orders WHERE id=?',args:[created.id]})).rows[0];
-      assert.equal(raw.total,1824);assert.equal(raw.user_id,employee.id);assert.equal(raw.charge_to_account,0);assert.ok(raw.created_at);
-      const rawItems=(await client.execute({sql:'SELECT product_id,unit_price,unit_cost FROM warehouse_order_items WHERE order_id=? ORDER BY product_id',args:[created.id]})).rows;
-      assert.deepEqual(rawItems.map(r=>Array.from(r)),[[1,18,8],[2,12,4]]);
-      const after=await (await request('/warehouse/operations')).json();noEconomics(after);
-      assert.equal(after.production.items.find(i=>i.productId===1).toProduce,missingBefore+100);
-      assert.equal(after.production.items.find(i=>i.productId===1).orders.filter(o=>o.id===created.id).length,1);
-      assert.equal(await stock(2,1),stockBefore);assert.equal(await stock(1,1),localBefore);
-      const adminOrders=await (await request('/warehouse/orders','GET',undefined,{...adminHeaders,'X-Business-Unit':'WAREHOUSE'})).json();
-      assert.equal(adminOrders.find(o=>o.id===created.id).total,1824);
-      const adminSnapshot=await (await request('/warehouse/operations','GET',undefined,{...adminHeaders,'X-Business-Unit':'WAREHOUSE'})).json();
-      assert.equal(adminSnapshot.products.find(p=>p.id===1).price,18);
-      const secondInput={...input,items:[{productId:1,quantity:5}],idempotencyKey:'employee-second-order'};
-      assert.equal((await request('/warehouse/orders','POST',secondInput)).status,201);
-      assert.equal((await (await request('/warehouse/operations')).json()).production.items.find(i=>i.productId===1).toProduce,missingBefore+105);
-      // Completar también el flujo operativo de un pedido creado por el empleado.
-      assert.equal((await request('/warehouse/stock/1','PATCH',{stock:150,expectedStock:stockBefore,idempotencyKey:'production-created-order'})).status,200);
-      let order=created;
-      for(const item of created.items) order=await (await request(`/warehouse/orders/${order.id}/items/${item.id}/status`,'PATCH',{status:'ready',expectedVersion:order.version})).json();
-      for(const status of ['ready','dispatched','delivered']) {
-        const result=await request(`/warehouse/orders/${order.id}/status`,'PATCH',{status,expectedVersion:order.version});assert.equal(result.status,200);order=await result.json();noEconomics(order);
-      }
-      assert.ok(order.deliveredAt);assert.equal(await stock(2,1),50);assert.equal(await stock(1,1),localBefore);
+    await t.test('no crea pedidos; edita cantidades y productos existentes sin importes en API',async()=>{
+      assert.equal((await request('/warehouse/orders','POST',{customerId:2,status:'confirmed',items:[{productId:1,quantity:1}]})).status,403);
+      const contactResponse=await request('/warehouse/customers','POST',{name:'Cliente',phone:'3511234567',address:'Calle'});assert.equal(contactResponse.status,201);noEconomics(await contactResponse.json());
+      let order=(await (await request('/warehouse/orders')).json()).find(o=>o.id===second.id);
+      const payload={expectedVersion:order.version,items:order.items.map(i=>({id:i.id,productId:i.productId,quantity:2}))};
+      const response=await request('/warehouse/orders/'+order.id,'PUT',payload);
+      assert.equal(response.status,200);order=await response.json();noEconomics(order);assert.equal(order.items[0].quantity,2);
+      assert.equal((await request('/warehouse/orders/'+order.id,'PUT',payload)).status,409);
+      assert.equal((await request('/warehouse/orders/'+order.id,'PUT',{...payload,expectedVersion:order.version,total:1})).status,403);
     });
 
     await t.test('rechaza pedidos manipulados, precios, clientes ajenos y claves de otro usuario',async()=>{
@@ -285,11 +269,11 @@ test("Empleado del galpón: alta, sesión, permisos mínimos, stock auditado y e
       assert.equal((await request(`/warehouse/orders/${second.id}/status`,'PATCH',{status:'preparing',expectedVersion:0,total:0})).status,403);
       assert.equal((await request(`/warehouse/orders/${second.id}/items/${second.items[0].id}/status`,'PATCH',{status:'ready',expectedVersion:0,unitPrice:0})).status,403);
       assert.equal((await request('/warehouse/customers','POST',{name:'Ataque',phone:'3511234567',address:'Calle',balance:0})).status,403);
-      for(const input of [{...valid,customerId:1},{...valid,items:[{productId:99,quantity:1}]},{...valid,items:[{productId:1,quantity:-1}]},{...valid,items:[{productId:1,quantity:1.5}]}]) assert.equal((await request('/warehouse/orders','POST',input)).status,400);
+      for(const input of [{...valid,customerId:1},{...valid,items:[{productId:99,quantity:1}]},{...valid,items:[{productId:1,quantity:-1}]},{...valid,items:[{productId:1,quantity:1.5}]}]) assert.equal((await request('/warehouse/orders','POST',input)).status,403);
       assert.equal((await request('/warehouse/orders','POST',valid,{...employeeHeaders,'X-Business-Unit':'LOCAL'})).status,403);
       assert.equal((await client.execute('SELECT count(*) n FROM warehouse_orders')).rows[0].n,before);
       await WarehouseService.createOrder({...valid,items:[{productId:1,quantity:1,unitPrice:99}],idempotencyKey:'admin-order-key'},1,warehouse);
-      assert.equal((await request('/warehouse/orders','POST',{...valid,idempotencyKey:'admin-order-key'})).status,409);
+      assert.equal((await request('/warehouse/orders','POST',{...valid,idempotencyKey:'admin-order-key'})).status,403);
       const values=(await client.execute('SELECT sale_price,cost FROM business_unit_products WHERE business_unit_id=2 AND product_id=1')).rows[0];
       assert.equal(values.sale_price,18);assert.equal(values.cost,8);
     });

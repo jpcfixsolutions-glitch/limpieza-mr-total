@@ -1,3 +1,4 @@
+import {Input, Form} from './FormControls.jsx';
 ﻿import { useEffect, useState } from 'react';
 import api from '../../services/api.js';
 import { WarehouseModal } from './WarehouseModal.jsx';
@@ -29,7 +30,7 @@ export function WarehousePaymentEditor({ payments, onChange, onReady }) {
     {!methods.length && <p role="alert">Activá un método en Configuración para registrar cobros.</p>}
     {selected.map((p,index)=><div key={index} className="border border-foreground/15 rounded-xl p-3 grid sm:grid-cols-2 gap-3">
       <label className="text-sm font-bold">Método<select required className={input} value={p.paymentMethodId||''} onChange={e=>{const m=methods.find(m=>m.id===Number(e.target.value));update(index,{paymentMethodId:m?.id||'',expectedSurchargeBps:m?.surcharge_bps});}}><option value="">Seleccionar método</option>{methods.map(m=><option key={m.id} value={m.id}>{m.name} · {m.surcharge_bps/100}%</option>)}</select></label>
-      <label className="text-sm font-bold">Capital ($)<input required className={input} type="number" min="0.01" step="0.01" value={p.amount} onChange={e=>update(index,{amount:e.target.value})}/></label>
+      <label className="text-sm font-bold">Capital ($)<Input emptyZero required className={input} type="number" min="0.01" step="0.01" value={p.amount} onChange={e=>update(index,{amount:e.target.value})}/></label>
       {payments.length>1 && <button type="button" className={button} onClick={()=>onChange(payments.filter((_,i)=>i!==index))}>Quitar medio</button>}
     </div>)}
     <button type="button" className={button} disabled={!methods.length||payments.length>=20} onClick={()=>onChange([...payments,{paymentMethodId:'',amount:''}])}>Agregar otro medio</button>
@@ -46,5 +47,5 @@ export function WarehouseAccountPaymentModal({ customer, onClose, onSaved }) {
     catch(e){setError(e.response?.data?.message||'No se pudo registrar el cobro.');}
     finally{setBusy(false);}
   }
-  return <WarehouseModal title={`Cobro de ${customer.name}`} busy={busy} onClose={onClose}><form onSubmit={submit} className="space-y-4"><p>Deuda: {warehouseMoney(Math.round(customer.debt*100))}</p><WarehousePaymentEditor payments={payments} onChange={setPayments} onReady={setReady}/>{error&&<p role="alert" className="text-red-600">{error}</p>}<div className="flex justify-end gap-2"><button type="button" className={button} disabled={busy} onClick={onClose}>Cancelar</button><button className={`${button} bg-primary text-white`} disabled={busy||!ready}>{busy?'Guardando…':'Confirmar cobro'}</button></div></form></WarehouseModal>;
+  return <WarehouseModal title={`Cobro de ${customer.name}`} busy={busy} onClose={onClose}><Form onSubmit={submit} className="space-y-4"><p>Deuda: {warehouseMoney(Math.round(customer.debt*100))}</p><WarehousePaymentEditor payments={payments} onChange={setPayments} onReady={setReady}/>{error&&<p role="alert" className="text-red-600">{error}</p>}<div className="flex justify-end gap-2"><button type="button" className={button} disabled={busy} onClick={onClose}>Cancelar</button><button type="submit" className={`${button} bg-primary text-white`} disabled={busy||!ready}>{busy?'Guardando…':'Confirmar cobro'}</button></div></Form></WarehouseModal>;
 }

@@ -1,0 +1,356 @@
+{
+  "verifiedAt": "2026-12-06T18:12:48.788Z",
+  "environment": "configured-database",
+  "readOnlyVerification": true,
+  "activePresentations": 54,
+  "bases": 34,
+  "categories": [
+    "Envasados"
+  ],
+  "families": [
+    "Lavandinas",
+    "Detergentes x 5 litros",
+    "Desodorantes desinfectantes para pisos",
+    "Desodorantes x 5 litros",
+    "Jabón líquido para ropa Ariel",
+    "Jabón líquido para ropa Skip",
+    "Suavizantes",
+    "Suavizantes x 5 litros",
+    "Líquido para lampazos siliconado",
+    "Insecticidas K-Otrina",
+    "Insecticidas K-Otrina base",
+    "Flit",
+    "Creolina",
+    "Gel capilar",
+    "Silicona al solvente Premium",
+    "Banda negra",
+    "Shampoo para auto siliconado",
+    "Cloro",
+    "Precipitante",
+    "Alguicida",
+    "Regulador de pH"
+  ],
+  "archivedTraditionalMemberships": 1178,
+  "archivedLiquids": 63,
+  "unknownCosts": 54,
+  "initialStockPending": 54,
+  "unconfirmedCapacities": [
+    "INSECTICIDA (K-OTRINA) BASE CUCARACHA",
+    "INSECTICIDA (K-OTRINA) BASE ALACRÁN"
+  ],
+  "zeroPricesBlocked": [
+    "CREOLINA x 500 ML.",
+    "GEL TOTAL x 470 ml. (Efecto Húmedo)",
+    "GEL TOTAL x 250 ml. (Efecto Húmedo)"
+  ],
+  "employeeProjection": "no-economic-fields",
+  "integrity": "ok",
+  "foreignKeys": "ok",
+  "preserved": [
+    {
+      "table": "account_movements",
+      "originalRows": 54,
+      "preserved": true
+    },
+    {
+      "table": "account_payment_details",
+      "originalRows": 16,
+      "preserved": true
+    },
+    {
+      "table": "app_migrations",
+      "originalRows": 30,
+      "preserved": true
+    },
+    {
+      "table": "app_settings",
+      "originalRows": 4,
+      "preserved": true
+    },
+    {
+      "table": "business_unit_products",
+      "originalRows": 2814,
+      "preserved": true
+    },
+    {
+      "table": "business_units",
+      "originalRows": 2,
+      "preserved": true
+    },
+    {
+      "table": "cash_registers",
+      "originalRows": 30,
+      "preserved": true
+    },
+    {
+      "table": "categories",
+      "originalRows": 78,
+      "preserved": true
+    },
+    {
+      "table": "customers",
+      "originalRows": 22,
+      "preserved": true
+    },
+    {
+      "table": "daily_expenses",
+      "originalRows": 45,
+      "preserved": true
+    },
+    {
+      "table": "fixed_expenses",
+      "originalRows": 7,
+      "preserved": true
+    },
+    {
+      "table": "internal_withdrawals",
+      "originalRows": 0,
+      "preserved": true
+    },
+    {
+      "table": "inventory_movements",
+      "originalRows": 2280,
+      "preserved": true
+    },
+    {
+      "table": "inventory_transfers",
+      "originalRows": 0,
+      "preserved": true
+    },
+    {
+      "table": "local_expense_audit",
+      "originalRows": 74,
+      "preserved": true
+    },
+    {
+      "table": "local_expense_cleanup_audit",
+      "originalRows": 1,
+      "preserved": true
+    },
+    {
+      "table": "local_expense_payments",
+      "originalRows": 33,
+      "preserved": true
+    },
+    {
+      "table": "mario_expenses",
+      "originalRows": 1,
+      "preserved": true
+    },
+    {
+      "table": "pack_types",
+      "originalRows": 9,
+      "preserved": true
+    },
+    {
+      "table": "payment_methods",
+      "originalRows": 4,
+      "preserved": true
+    },
+    {
+      "table": "price_groups",
+      "originalRows": 10,
+      "preserved": true
+    },
+    {
+      "table": "product_extraction_items",
+      "originalRows": 7,
+      "preserved": true
+    },
+    {
+      "table": "product_extractions",
+      "originalRows": 5,
+      "preserved": true
+    },
+    {
+      "table": "product_price_tiers",
+      "originalRows": 0,
+      "preserved": true
+    },
+    {
+      "table": "products",
+      "originalRows": 1636,
+      "preserved": true
+    },
+    {
+      "table": "promotion_items",
+      "originalRows": 7,
+      "preserved": true
+    },
+    {
+      "table": "promotions",
+      "originalRows": 3,
+      "preserved": true
+    },
+    {
+      "table": "stock_modifications",
+      "originalRows": 791,
+      "preserved": true
+    },
+    {
+      "table": "subscription_config",
+      "originalRows": 1,
+      "preserved": true
+    },
+    {
+      "table": "transaction_items",
+      "originalRows": 1365,
+      "preserved": true
+    },
+    {
+      "table": "transaction_payments",
+      "originalRows": 662,
+      "preserved": true
+    },
+    {
+      "table": "transactions",
+      "originalRows": 649,
+      "preserved": true
+    },
+    {
+      "table": "users",
+      "originalRows": 4,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_bases",
+      "originalRows": 0,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_catalog_audit",
+      "originalRows": 0,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_catalog_imports",
+      "originalRows": 0,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_catalog_operations",
+      "originalRows": 0,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_customer_details",
+      "originalRows": 3,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_expense_audit",
+      "originalRows": 4,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_expenses",
+      "originalRows": 4,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_fixed_expenses",
+      "originalRows": 3,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_fixed_occurrences",
+      "originalRows": 4,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_liquid_containers",
+      "originalRows": 44,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_liquid_movements",
+      "originalRows": 116,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_liquid_products",
+      "originalRows": 63,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_order_audit",
+      "originalRows": 0,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_order_items",
+      "originalRows": 1,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_orders",
+      "originalRows": 1,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_payment_methods",
+      "originalRows": 2,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_payment_parts",
+      "originalRows": 0,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_presentations",
+      "originalRows": 0,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_production_events",
+      "originalRows": 0,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_production_tasks",
+      "originalRows": 0,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_purchase_items",
+      "originalRows": 0,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_purchases",
+      "originalRows": 0,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_receipts",
+      "originalRows": 0,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_remits",
+      "originalRows": 0,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_settings_audit",
+      "originalRows": 4,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_stock_options",
+      "originalRows": 74,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_stock_options_audit",
+      "originalRows": 87,
+      "preserved": true
+    },
+    {
+      "table": "warehouse_supplies",
+      "originalRows": 0,
+      "preserved": true
+    }
+  ]
+}

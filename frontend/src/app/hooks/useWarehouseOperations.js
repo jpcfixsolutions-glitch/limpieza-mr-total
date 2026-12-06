@@ -3,7 +3,7 @@ import api from "../../services/api.js";
 import { useOperationalAccessSync } from "../modules/subscription/SubscriptionContext.jsx";
 
 // Inicio y Pedidos consumen la misma instantánea y el mismo cálculo del servidor.
-export function useWarehouseOperations() {
+export function useWarehouseOperations({ordersOnly=false}={}) {
   const syncAccess = useOperationalAccessSync();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -15,7 +15,7 @@ export function useWarehouseOperations() {
     active.current = controller;
     setLoading(true);
     try {
-      const response = await api.get("/warehouse/operations", { signal: controller.signal });
+      const response = await api.get("/warehouse/operations", { signal: controller.signal, ...(ordersOnly?{params:{view:'orders'}}:{}) });
       if (!controller.signal.aborted) {
         setData(response.data);
         setError("");
@@ -26,17 +26,19 @@ export function useWarehouseOperations() {
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [syncAccess]);
+  }, [syncAccess,ordersOnly]);
 
   useEffect(() => {
     refresh();
-    const update = () => { if (!document.hidden) refresh(); };
-    const interval = window.setInterval(update, 15_000);
+    let timer;
+    const update = () => { if (!document.hidden) { clearTimeout(timer);timer=setTimeout(refresh,50); } };
+
     window.addEventListener("focus", update);
     document.addEventListener("visibilitychange", update);
     return () => {
       active.current?.abort();
-      window.clearInterval(interval);
+      clearTimeout(timer);
+
       window.removeEventListener("focus", update);
       document.removeEventListener("visibilitychange", update);
     };

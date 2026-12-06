@@ -1,0 +1,34 @@
+import {useState} from 'react';
+import {WarehouseModal} from './WarehouseModal.jsx';
+import {WarehouseProductMovements} from './WarehouseProductMovements.jsx';
+import {catalogButton as button,catalogMoney as money,catalogNumber as number} from './WarehouseCatalogForms.jsx';
+
+const price=value=>value==null?'Sin configurar':money(value);
+export function WarehouseCommercialCatalog({data,groups,employee,onEdit,onOperation,onHistory}){
+ const [detailId,setDetailId]=useState(null),[movementProduct,setMovementProduct]=useState(null),detail=data.presentations.find(p=>p.id===detailId);
+ const byBase=new Map(data.bases.map(b=>[b.id,b]));
+ const physicalBases=data.bases.filter(b=>b.active&&b.mode==='bulk'&&b.unit==='L');
+ const bulk=(p,interactive=true)=>{const base=byBase.get(p.base_id);if(!base||p.capacityPending||p.bulkLinkPending)return <span className="text-foreground/60">Sin configurar</span>;if(base.mode!=='bulk'||base.unit!=='L')return <span className="text-foreground/60">No aplica</span>;
+  return <><button type="button" disabled={!p.active||!interactive} title={'Stock único compartido de '+base.name} onClick={()=>onOperation({kind:'adjust',baseId:base.id,quantity:base.stock_qty/1000})} className="font-bold underline decoration-dotted underline-offset-4 disabled:no-underline">{number(base.stock_qty/1000)} L</button><span className="block text-[11px] text-foreground/60">Compartido · base #{base.id}</span></>;
+ };
+ return <>
+  <div className="overflow-x-auto rounded-xl border border-foreground/15 bg-surface"><table className="w-full text-sm"><thead className="bg-background"><tr>{['Descripción','Código','Cantidad por pack',...(!employee?['Precio de costo','Precio unitario de venta','Precio por pack']:[]),'Litros a granel','Acción'].map(label=><th key={label} className="p-2 text-left font-bold whitespace-nowrap">{label}</th>)}</tr></thead>
+   <tbody>{[...groups].map(([family,rows])=><Group key={family} title={family} span={employee?5:8}>{rows.map(p=><tr key={p.id} className="border-t border-foreground/10 align-top">
+    <td className="p-2 min-w-56"><button type="button" onClick={()=>setDetailId(p.id)} className="text-left font-semibold hover:text-primary">{p.name}</button>{!p.active&&<span className="ml-2 text-xs">Archivado</span>}<span className="block text-xs text-foreground/60">{number(p.stock_units)} u. envasadas{p.initialStockPending?' · Carga inicial pendiente':''}{p.capacityPending?' · Capacidad sin confirmar':''}</span></td>
+    <td className="p-2 whitespace-nowrap font-mono text-xs">{p.code||p.barcode||'Sin código'}</td><td className="p-2">{p.pack_units}</td>
+    {!employee&&<><td className="p-2 whitespace-nowrap"><button type="button" onClick={()=>onEdit({entity:'presentation',record:p})} className="text-primary font-semibold underline decoration-dotted">{price(p.cost?.unitCents)}</button></td><td className="p-2 whitespace-nowrap">{price(p.retail_cents)}</td><td className="p-2 whitespace-nowrap">{price(p.price_levels?.find(l=>l.name==='Bulto catálogo'&&l.active)?.priceCents??p.price_levels?.find(l=>l.kind==='packs'&&l.minQuantity===1&&l.active)?.priceCents)}</td></>}
+    <td className="p-2 whitespace-nowrap">{bulk(p)}</td><td className="p-2"><div className="flex items-center gap-2">{!employee&&<button type="button" className="font-bold text-primary" onClick={()=>onEdit({entity:'presentation',record:p})}>Editar</button>}<button type="button" className={button} onClick={()=>setDetailId(p.id)}>Detalle</button></div></td>
+   </tr>)}</Group>)}</tbody></table></div>
+  {detail&&<WarehouseModal title={detail.name} onClose={()=>setDetailId(null)}><div className="space-y-4"><p className="text-sm">{detail.category} · {detail.family} · {detail.code||'Sin código'} · {detail.pack_units} unidades por pack</p><p>Presentación: {detail.capacityPending?'Capacidad sin configurar':number(detail.volume)+' '+detail.unit}</p>
+   <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3">{[['Envasadas',detail.stock_units],['Reservadas',detail.reserved_units||0],['Disponibles',detail.available_units??detail.stock_units],['Pendientes',detail.pending_units||0]].map(([label,value])=><div key={label}><dt className="text-sm text-foreground/60">{label}</dt><dd className="font-black text-xl">{number(value)} u.</dd></div>)}</dl>
+   <div>Granel del producto base: {bulk(detail)}</div>
+   <details className="text-sm"><summary className="cursor-pointer">Información de granel compartido</summary><p>Granel total: {physicalBases.length?number(physicalBases.reduce((sum,b)=>sum+b.stock_qty,0)/1000)+' L':'Sin configurar'}. Cada producto base se cuenta una sola vez.</p></details>
+   {!employee&&<p>Costo: {price(detail.cost?.unitCents)} · Rentabilidad: {detail.profitability==null?'Sin configurar':number(detail.profitability)+'%'} · Los precios múltiples y la composición se editan desde la presentación.</p>}
+   {!employee&&detail.referenceWarnings?.length>0&&<details><summary className="cursor-pointer font-bold">Revisiones de la referencia</summary>{detail.referenceWarnings.map((warning,i)=><p key={i}>{warning}</p>)}</details>}
+   <div className="flex flex-wrap gap-2"><button type="button" className={button} onClick={()=>setMovementProduct(detail)}>Movimientos físicos</button>{!employee&&<><button type="button" className={button} onClick={()=>onEdit({entity:'presentation',record:detail})}>Editar presentación / costos</button><button type="button" className={button} onClick={()=>onEdit({entity:'base',record:byBase.get(detail.base_id)})}>Configurar producto base</button><button type="button" className={button} onClick={()=>onHistory('presentation',detail)}>Historial</button></>}
+    {!!detail.active&&<><button type="button" className={button} onClick={()=>onOperation({kind:'receipt',baseId:detail.base_id,presentationId:detail.id})}>Ingreso físico</button><button type="button" className={button} onClick={()=>onOperation({kind:'adjust',baseId:detail.base_id,presentationId:detail.id,units:detail.stock_units})}>Ajustar envasadas</button><button type="button" className={button} onClick={()=>onOperation({kind:'loss',baseId:detail.base_id,presentationId:detail.id})}>Registrar merma</button>{detail.mode==='bulk'&&!detail.capacityPending&&<><button type="button" className={button} onClick={()=>onOperation({kind:'production',baseId:detail.base_id})}>Registrar elaboración</button><button type="button" className={button} onClick={()=>onOperation({kind:'packaging',baseId:detail.base_id,presentationId:detail.id})}>Envasar</button></>}</>}
+   </div></div></WarehouseModal>}
+ {movementProduct&&<WarehouseProductMovements product={movementProduct} onClose={()=>setMovementProduct(null)}/>}
+ </>;
+}
+function Group({title,span,children}){return <><tr className="bg-primary/5 border-t border-foreground/15"><th scope="rowgroup" colSpan={span} className="text-left p-2 font-black text-primary">{title}</th></tr>{children}</>;}

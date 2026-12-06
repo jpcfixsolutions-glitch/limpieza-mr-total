@@ -1,3 +1,6 @@
+import {Input, Form} from './FormControls.jsx';
+import {ModalShell} from './ModalShell.jsx';
+import { CustomerEditModal } from './CustomerEditModal.jsx';
 import { useState, useEffect, useCallback } from "react";
 import {
   Search,
@@ -32,6 +35,7 @@ function formatDateTime(value) {
 }
 
 export function CuentasCorrientesView() {
+  const [editing,setEditing]=useState(null);
   const [customers, setCustomers] = useState([]);
   const [activeTab, setActiveTab] = useState("clients");
   const [movements, setMovements] = useState([]);
@@ -45,7 +49,7 @@ export function CuentasCorrientesView() {
   const [paymentModal, setPaymentModal] = useState(null); // { payments: [{ paymentMethodId, amount }], description }
   const [submitting, setSubmitting] = useState(false);
   const [newCustomerModal, setNewCustomerModal] = useState(false);
-  const [newCustomer, setNewCustomer] = useState({ name: "", document: "", initialDebt: "" });
+  const [newCustomer, setNewCustomer] = useState({ name: "", document: "", phone: "", initialDebt: "" });
   const [accountTicket, setAccountTicket] = useState(null);
 
   useEffect(() => {
@@ -189,11 +193,11 @@ export function CuentasCorrientesView() {
 
   const handleCreateCustomer = async (printAfter = false) => {
     const initialDebt = Number(newCustomer.initialDebt);
-    if (submitting || !newCustomer.name.trim() || !newCustomer.document.trim() || newCustomer.initialDebt === "") return toast.error("Completá nombre, DNI y deuda inicial");
+    if (submitting || !newCustomer.name.trim()) return toast.error("Completá el nombre");
     if (!Number.isFinite(initialDebt) || initialDebt < 0) return toast.error("La deuda inicial no puede ser negativa");
     setSubmitting(true);
     try {
-      const { data } = await api.post("/customers", { name: newCustomer.name, document: newCustomer.document, initialDebt });
+      const { data } = await api.post("/customers", { name: newCustomer.name, document: newCustomer.document, phone: newCustomer.phone, initialDebt });
       toast.success("Cliente registrado correctamente");
       setNewCustomerModal(false);
       if (printAfter && initialDebt > 0) {
@@ -207,7 +211,7 @@ export function CuentasCorrientesView() {
           items: [{ name: "Deuda inicial", quantity: 1, total: initialDebt }],
         });
       }
-      setNewCustomer({ name: "", document: "", initialDebt: "" });
+      setNewCustomer({ name: "", document: "", phone: "", initialDebt: "" });
       await fetchCustomers();
     } catch (err) { toast.error(err.response?.data?.message || "No se pudo registrar el cliente"); }
     finally { setSubmitting(false); }
@@ -379,13 +383,13 @@ export function CuentasCorrientesView() {
         )}
 
         {paymentModal && (
-          <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-            <div className="bg-background rounded-2xl w-full max-w-lg border border-surface shadow-2xl max-h-[calc(100dvh-2rem)] flex flex-col">
+          <ModalShell onClose={() => setPaymentModal(null)} className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+            <Form initialZero={true} onSubmit={e=>{e.preventDefault();return handleRegisterPayment(e.nativeEvent.submitter?.dataset.print==="true");}} className="bg-background rounded-2xl w-full max-w-lg border border-surface shadow-2xl max-h-[calc(100dvh-2rem)] flex flex-col">
               <div className="p-6 border-b border-surface flex items-center justify-between">
                 <h2 className="text-primary font-bold text-xl flex items-center gap-2">
                   <HandCoins size={22} /> Registrar pago
                 </h2>
-                <button onClick={() => setPaymentModal(null)} className="text-foreground/60 hover:text-foreground transition-colors">
+                <button type="button" onClick={() => setPaymentModal(null)} className="text-foreground/60 hover:text-foreground transition-colors">
                   <X size={22} />
                 </button>
               </div>
@@ -404,7 +408,7 @@ export function CuentasCorrientesView() {
                         <select value={payment.paymentMethodId} onChange={(e) => setPaymentModal((prev) => ({ ...prev, payments: prev.payments.map((row, rowIndex) => rowIndex === index ? { ...row, paymentMethodId: e.target.value } : row) }))} className="min-w-0 flex-1 bg-surface text-foreground font-bold rounded-xl px-3 py-3 border border-foreground/15 focus:border-primary outline-none shadow-sm">
                           <option value="">Método de pago</option>{paymentMethods.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}
                         </select>
-                        <div className="relative w-32"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-foreground/60 font-bold">$</span><input type="number" value={payment.amount} onChange={(e) => setPaymentModal((prev) => ({ ...prev, payments: prev.payments.map((row, rowIndex) => rowIndex === index ? { ...row, amount: e.target.value } : row) }))} onFocus={(e) => e.target.select()} className="w-full bg-surface text-foreground font-bold rounded-xl pl-7 pr-2 py-3 border border-foreground/15 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none shadow-sm" step="0.01" min="0" max={detail.debt} aria-label={`Importe del método ${index + 1}`} /></div>
+                        <div className="relative w-32"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-foreground/60 font-bold">$</span><Input type="number" value={payment.amount} onChange={(e) => setPaymentModal((prev) => ({ ...prev, payments: prev.payments.map((row, rowIndex) => rowIndex === index ? { ...row, amount: e.target.value } : row) }))} onFocus={(e) => e.target.select()} className="w-full bg-surface text-foreground font-bold rounded-xl pl-7 pr-2 py-3 border border-foreground/15 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none shadow-sm" step="0.01" min="0" max={detail.debt} aria-label={`Importe del método ${index + 1}`} /></div>
                         <button type="button" onClick={() => setPaymentModal((prev) => ({ ...prev, payments: prev.payments.filter((_, rowIndex) => rowIndex !== index) }))} disabled={paymentModal.payments.length === 1} className="p-2 text-red-500 disabled:text-foreground/30" title="Quitar método"><X size={18}/></button>
                       </div>
                     ))}
@@ -412,32 +416,32 @@ export function CuentasCorrientesView() {
                   <p className="text-foreground/60 font-medium text-xs mt-2">Ingresá un importe mayor a cero en cada método. El cobro se distribuye en caja según cada método elegido.</p>
                 </div>
                 <div className="grid grid-cols-2 gap-3"><div className="bg-surface rounded-xl px-4 py-3"><p className="text-xs text-foreground/60 font-bold">TOTAL DEL PAGO</p><p className="font-black text-success text-lg">${(Number.isFinite(paymentTotal) ? paymentTotal : 0).toFixed(2)}</p></div><div className="bg-surface rounded-xl px-4 py-3"><p className="text-xs text-foreground/60 font-bold">SALDO RESTANTE</p><p className="font-black text-secondary text-lg">${Math.max(0, detail.debt - (Number.isFinite(paymentTotal) ? paymentTotal : 0)).toFixed(2)}</p></div></div>
-                <button onClick={() => setPaymentModal((prev) => ({ ...prev, payments: [{ paymentMethodId: prev.payments[0]?.paymentMethodId || paymentMethods[0]?.id || "", amount: String(detail.debt.toFixed(2)) }] }))} className="w-full bg-secondary hover:brightness-125 text-foreground font-bold py-3 rounded-xl transition-all shadow-sm">Saldar todo con un método</button>
+                <button type="button" onClick={() => setPaymentModal((prev) => ({ ...prev, payments: [{ paymentMethodId: prev.payments[0]?.paymentMethodId || paymentMethods[0]?.id || "", amount: String(detail.debt.toFixed(2)) }] }))} className="w-full bg-secondary hover:brightness-125 text-foreground font-bold py-3 rounded-xl transition-all shadow-sm">Saldar todo con un método</button>
                 {paymentExceedsDebt && <p role="alert" className="text-red-500 text-sm font-bold">El total del pago no puede superar la deuda pendiente.</p>}
-                <div><label className="text-foreground/80 font-bold text-sm block mb-2">Descripción (opcional)</label><input value={paymentModal.description || ""} onChange={(e) => setPaymentModal((prev) => ({ ...prev, description: e.target.value }))} className="w-full bg-surface text-foreground font-bold rounded-xl px-4 py-3 border border-foreground/15" placeholder="Ej. Pago parcial" /></div>
+                <div><label className="text-foreground/80 font-bold text-sm block mb-2">Descripción (opcional)</label><Input value={paymentModal.description || ""} onChange={(e) => setPaymentModal((prev) => ({ ...prev, description: e.target.value }))} className="w-full bg-surface text-foreground font-bold rounded-xl px-4 py-3 border border-foreground/15" placeholder="Ej. Pago parcial" /></div>
               </div>
 
               <div className="p-6 border-t border-surface flex flex-col sm:flex-row gap-3">
-                <button onClick={() => setPaymentModal(null)} className="flex-1 bg-surface hover:bg-primary/10 text-foreground font-bold py-3 rounded-xl transition-all shadow-sm">
+                <button type="button" onClick={() => setPaymentModal(null)} className="flex-1 bg-surface hover:bg-primary/10 text-foreground font-bold py-3 rounded-xl transition-all shadow-sm">
                   Cancelar
                 </button>
-                <button
-                  onClick={() => handleRegisterPayment(false)}
+                <button type="submit"
+
                   disabled={submitting || !canRegisterPayment}
                   className="flex-1 bg-surface hover:bg-success/10 border border-success/30 disabled:text-foreground/50 text-success font-bold py-3 rounded-xl transition-all shadow-sm"
                 >
                   {submitting ? "Registrando..." : "Registrar sin imprimir"}
                 </button>
-                <button
-                  onClick={() => handleRegisterPayment(true)}
+                <button type="submit"
+                  data-print="true"
                   disabled={submitting || !canRegisterPayment}
                   className="flex-1 bg-success hover:brightness-125 disabled:bg-surface disabled:text-foreground/50 text-foreground font-bold py-3 rounded-xl transition-all shadow-md flex items-center justify-center gap-2"
                 >
                   <Printer size={17} /> {submitting ? "Registrando..." : "Registrar e imprimir"}
                 </button>
               </div>
-            </div>
-          </div>
+            </Form>
+          </ModalShell>
         )}
         <AccountTicket ticket={accountTicket} />
       </div>
@@ -477,7 +481,7 @@ export function CuentasCorrientesView() {
 
       <div className="relative mb-6">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-foreground/60" size={20} />
-        <input
+        <Input
           type="text"
           placeholder="Buscar por nombre o DNI..."
           value={search}
@@ -518,7 +522,7 @@ export function CuentasCorrientesView() {
                       </span>
                     </td>
                     <td className="p-4 text-center"><span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-bold ${customer.debt > 0 ? "bg-primary/20 text-primary" : "bg-success/10 text-success"}`}>{customer.debt > 0 ? "Pendiente" : "Sin deuda"}</span></td>
-                    <td className="p-4 text-center"><button onClick={(event) => { event.stopPropagation(); setPaymentRequestId(customer.id); setSelectedId(customer.id); }} disabled={Number(customer.debt) <= 0} className="bg-success hover:brightness-125 disabled:bg-background disabled:text-foreground/40 text-foreground text-xs font-bold px-3 py-2 rounded-lg">Saldar</button></td>
+                    <td className="p-4 text-center"><button className="text-primary font-bold px-3 py-2" onClick={event=>{event.stopPropagation();setEditing(customer);}}>Editar</button><button onClick={(event) => { event.stopPropagation(); setPaymentRequestId(customer.id); setSelectedId(customer.id); }} disabled={Number(customer.debt) <= 0} className="bg-success hover:brightness-125 disabled:bg-background disabled:text-foreground/40 text-foreground text-xs font-bold px-3 py-2 rounded-lg">Saldar</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -527,7 +531,8 @@ export function CuentasCorrientesView() {
         </div>
       )}
       </>}
-      {newCustomerModal && <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4"><div className="bg-background rounded-2xl w-full max-w-md border border-surface shadow-2xl"><div className="p-6 border-b border-surface flex justify-between"><h2 className="text-primary font-bold text-xl">Nuevo Cliente</h2><button onClick={() => setNewCustomerModal(false)}><X size={22}/></button></div><div className="p-6 space-y-4"><label className="block text-sm font-bold">Nombre del cliente<input value={newCustomer.name} onChange={(e) => setNewCustomer((p) => ({ ...p, name: e.target.value }))} className="mt-2 w-full bg-surface rounded-xl px-4 py-3 border border-foreground/15" /></label><label className="block text-sm font-bold">DNI<input value={newCustomer.document} onChange={(e) => setNewCustomer((p) => ({ ...p, document: e.target.value.replace(/\D/g, "") }))} className="mt-2 w-full bg-surface rounded-xl px-4 py-3 border border-foreground/15" /></label><label className="block text-sm font-bold">Monto que adeuda<input value={newCustomer.initialDebt} inputMode="decimal" onChange={(e) => setNewCustomer((p) => ({ ...p, initialDebt: e.target.value.replace(/[^0-9.]/g, "") }))} className="mt-2 w-full bg-surface rounded-xl px-4 py-3 border border-foreground/15" /></label></div><div className="p-6 border-t border-surface flex flex-col sm:flex-row gap-3"><button onClick={() => setNewCustomerModal(false)} className="flex-1 bg-surface font-bold py-3 rounded-xl">Cancelar</button><button disabled={submitting} onClick={() => handleCreateCustomer(false)} className="flex-1 bg-surface border border-foreground/15 font-bold py-3 rounded-xl">{submitting ? "Guardando..." : "Registrar sin imprimir"}</button><button disabled={submitting || Number(newCustomer.initialDebt) <= 0} onClick={() => handleCreateCustomer(true)} className="flex-1 bg-secondary font-bold py-3 rounded-xl flex items-center justify-center gap-2"><Printer size={16}/>{submitting ? "Guardando..." : "Registrar e imprimir"}</button></div></div></div>}
+      {editing&&<CustomerEditModal customer={editing} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);fetchCustomers();if(selectedId)fetchDetail(selectedId);}}/>}
+      {newCustomerModal && <ModalShell onClose={() => setNewCustomerModal(false)} className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4"><Form initialZero={true} onSubmit={e=>{e.preventDefault();return handleCreateCustomer(e.nativeEvent.submitter?.dataset.print==="true");}} className="bg-background rounded-2xl w-full max-w-md border border-surface shadow-2xl"><div className="p-6 border-b border-surface flex justify-between"><h2 className="text-primary font-bold text-xl">Nuevo Cliente</h2><button type="button" onClick={()=>setNewCustomerModal(false)} ><X size={22}/></button></div><div className="p-6 space-y-4"><label className="block text-sm font-bold">Nombre del cliente<Input value={newCustomer.name} onChange={(e) => setNewCustomer((p) => ({ ...p, name: e.target.value }))} className="mt-2 w-full bg-surface rounded-xl px-4 py-3 border border-foreground/15" /></label><label className="block text-sm font-bold">Documento (opcional)<Input value={newCustomer.document} onChange={(e) => setNewCustomer((p) => ({ ...p, document: e.target.value.replace(/\D/g, "") }))} className="mt-2 w-full bg-surface rounded-xl px-4 py-3 border border-foreground/15" /></label><label className="block text-sm font-bold">Teléfono (opcional)<Input type="tel" value={newCustomer.phone||""} onChange={e=>setNewCustomer(p=>({...p,phone:e.target.value}))} className="mt-2 w-full bg-surface rounded-xl px-4 py-3 border border-foreground/15"/></label><label className="block text-sm font-bold">Monto que adeuda (opcional)<Input value={newCustomer.initialDebt} inputMode="decimal" onChange={(e) => setNewCustomer((p) => ({ ...p, initialDebt: e.target.value.replace(/[^0-9.]/g, "") }))} className="mt-2 w-full bg-surface rounded-xl px-4 py-3 border border-foreground/15" /></label></div><div className="p-6 border-t border-surface flex flex-col sm:flex-row gap-3"><button type="button" onClick={() => setNewCustomerModal(false)} className="flex-1 bg-surface font-bold py-3 rounded-xl">Cancelar</button><button type="submit" disabled={submitting}  className="flex-1 bg-surface border border-foreground/15 font-bold py-3 rounded-xl">{submitting ? "Guardando..." : "Registrar sin imprimir"}</button><button type="submit" disabled={submitting || Number(newCustomer.initialDebt) <= 0} data-print="true" className="flex-1 bg-secondary font-bold py-3 rounded-xl flex items-center justify-center gap-2"><Printer size={16}/>{submitting ? "Guardando..." : "Registrar e imprimir"}</button></div></Form></ModalShell>}
       <AccountTicket ticket={accountTicket} />
     </div>
   );

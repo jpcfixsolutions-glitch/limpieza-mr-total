@@ -2,6 +2,7 @@ import { CustomerService } from "../services/customer.service.js";
 import { sendControllerError } from "./controllerError.js";
 
 export const CustomerController = {
+  async update(req,res) { try { res.json(await CustomerService.update(req.params.id,req.body,req.businessUnit)); } catch(e) { sendControllerError(res,e); } },
   async list(req, res) {
     try {
       res.json(await CustomerService.list({ search: req.query.search }, req.businessUnit));

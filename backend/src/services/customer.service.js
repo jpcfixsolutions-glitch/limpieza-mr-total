@@ -95,7 +95,7 @@ export const CustomerService = {
     if (!name?.trim()) throw { status: 400, message: "El nombre es requerido." };
 
     const documentValue = normalizeDocument(document);
-    if (!documentValue) throw { status: 400, message: "El documento es requerido." };
+
 
     const debt = round2(initialDebt ?? 0);
     if (!Number.isFinite(debt) || debt < 0) throw { status: 400, message: "La deuda inicial no puede ser negativa." };
@@ -103,7 +103,7 @@ export const CustomerService = {
     const { datetime } = getArgentinaTime();
     try {
       return await db.transaction(async (tx) => {
-        const existing = await tx.select().from(customers).where(businessUnit?.id
+        const existing = documentValue && await tx.select().from(customers).where(businessUnit?.id
           ? and(eq(customers.document, documentValue), eq(customers.businessUnitId, businessUnit.id))
           : eq(customers.document, documentValue)).then((rows) => rows[0]);
         if (existing) throw { status: 409, message: "Ya existe un cliente con ese documento." };
@@ -117,6 +117,20 @@ export const CustomerService = {
     }
   },
 
+  async update(id, data, unit) {
+    const customer = await requireCustomer(id, unit);
+    const name = String(data.name || '').trim();
+    if (!name || name.length>160) throw {status:400,message:'El nombre es obligatorio (hasta 160 caracteres).'};
+    const document = data.document === undefined ? customer.document : normalizeDocument(data.document);
+    try {
+      const [updated] = await db.update(customers).set({name, lastName: data.lastName === undefined ? customer.lastName : String(data.lastName).trim(), phone: data.phone === undefined ? customer.phone : String(data.phone || '').trim() || null, document})
+        .where(and(eq(customers.id, customer.id), eq(customers.businessUnitId, unit.id))).returning();
+      return updated;
+    } catch (e) {
+      if (String(e.cause?.message || e.message).includes('UNIQUE')) throw {status:409,message:'Ya existe un cliente con ese documento.'};
+      throw e;
+    }
+  },
   async getDetail(id, businessUnit = null) {
     const customer = await requireCustomer(id, businessUnit);
     const [balance, movements] = await Promise.all([

@@ -1,3 +1,5 @@
+import {Input, Form} from './FormControls.jsx';
+import {ModalShell} from './ModalShell.jsx';
 import { useState, useEffect } from "react";
 import { Unlock, X } from "lucide-react";
 
@@ -29,7 +31,7 @@ export function OpenCajaModal({ isOpen, onClose, onConfirm, suggestedAmount = 0 
   };
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
+    <ModalShell onClose={onClose} className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
       <div className="bg-background rounded-2xl w-full max-w-md border border-foreground/15 shadow-2xl overflow-hidden">
         <div className="p-6 border-b border-foreground/15 flex items-center justify-between">
           <h2 className="text-primary font-bold text-2xl flex items-center gap-2">
@@ -42,12 +44,12 @@ export function OpenCajaModal({ isOpen, onClose, onConfirm, suggestedAmount = 0 
             <X size={22} />
           </button>
         </div>
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <Form initialZero={true} onSubmit={handleSubmit} className="p-6 space-y-4">
           <div>
             <label className="text-foreground/80 font-bold text-sm block mb-2">
               Monto inicial en caja (Cambio)
             </label>
-            <input
+            <Input
               type="number"
               value={openingAmount}
               onChange={(e) => setOpeningAmount(e.target.value)}
@@ -81,8 +83,8 @@ export function OpenCajaModal({ isOpen, onClose, onConfirm, suggestedAmount = 0 
               {submitting ? "Abriendo..." : "Confirmar Apertura"}
             </button>
           </div>
-        </form>
+        </Form>
       </div>
-    </div>
+    </ModalShell>
   );
 }

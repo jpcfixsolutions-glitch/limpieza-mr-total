@@ -5,6 +5,7 @@ import {
   sqliteTable,
   text,
   uniqueIndex,
+  index,
 } from "drizzle-orm/sqlite-core";
 
 // ─── Usuarios ────────────────────────────────────────────────────────────────
@@ -335,7 +336,7 @@ export const customers = sqliteTable("customers", {
   internalCode: text("internal_code"),
   isInternal: integer("is_internal", { mode: "boolean" }).notNull().default(false),
 }, (table) => [
-  uniqueIndex("customers_unit_document_unique").on(table.businessUnitId, table.document),
+  uniqueIndex("customers_unit_document_unique").on(table.businessUnitId, table.document).where(sql`${table.document} <> ''`),
   uniqueIndex("customers_internal_code_unique").on(table.internalCode),
 ]);
 
@@ -418,6 +419,7 @@ export const warehouseCustomerDetails = sqliteTable("warehouse_customer_details"
 }, (table) => [uniqueIndex("warehouse_customer_contact_unique").on(table.businessUnitId, table.contactKey)]);
 
 export const warehouseOrders = sqliteTable("warehouse_orders", {
+  deliveryAddress: text("delivery_address"),
   id: integer("id").primaryKey({ autoIncrement: true }),
   businessUnitId: integer("business_unit_id").notNull().references(() => businessUnits.id, { onDelete: "restrict" }),
   customerId: integer("customer_id").references(() => customers.id, { onDelete: "restrict" }),
@@ -440,13 +442,19 @@ export const warehouseOrders = sqliteTable("warehouse_orders", {
 ]);
 
 export const warehouseOrderItems = sqliteTable("warehouse_order_items", {
+  snapshotCategory:text('snapshot_category').notNull().default(''),snapshotBaseUnit:text('snapshot_base_unit').notNull().default('L'),
+  snapshotPriceRule:text('snapshot_price_rule'),
+  presentationId:integer('presentation_id'),snapshotCode:text('snapshot_code').notNull().default(''),snapshotPresentation:text('snapshot_presentation').notNull().default(''),
+  snapshotPackUnits:integer('snapshot_pack_units').notNull().default(1),snapshotVolumeQty:integer('snapshot_volume_qty').notNull().default(0),costPending:integer('cost_pending').notNull().default(0),priceLevel:text('price_level'),
+  legacyPreparationStatus: text("preparation_status").notNull().default("preparing"),
+  removedAt: text("removed_at"),
   liquidProductId: integer("liquid_product_id").references(() => warehouseLiquidProducts.id),
   id: integer("id").primaryKey({ autoIncrement: true }),
   orderId: integer("order_id").notNull().references(() => warehouseOrders.id, { onDelete: "cascade" }),
   productId: integer("product_id").references(() => products.id, { onDelete: "set null" }),
   productName: text("product_name").notNull(),
   quantity: integer("quantity").notNull(),
-  preparationStatus: text("preparation_status", { enum: ["preparing", "ready"] }).notNull().default("preparing"),
+  preparationStatus: text("operational_status", { enum: ["preparing", "ready", "dispatched", "delivered"] }).notNull().default("preparing"),
   unitPrice: real("unit_price").notNull(),
   unitCost: real("unit_cost").notNull(),
   total: real("total").notNull(),
@@ -569,4 +577,45 @@ export const localExpensePayments = sqliteTable('local_expense_payments', {
   paymentRegisterId:integer('payment_register_id').references(()=>cashRegisters.id),
   observation:text('observation').notNull().default(''), idempotencyKey:text('idempotency_key').notNull().unique(),
   userId:integer('user_id').references(()=>users.id), createdAt:text('created_at').notNull(), reversedAt:text('reversed_at'),
+});
+
+// Gastos privados: ninguna relación con registros comerciales o inventario.
+export const marioExpenses = sqliteTable('mario_expenses', {
+ id:integer('id').primaryKey({autoIncrement:true}),ownerId:integer('owner_id').notNull().references(()=>users.id),
+ amountCents:integer('amount_cents').notNull(),reason:text('reason').notNull(),method:text('method').notNull(),occurredAt:text('occurred_at').notNull(),
+ createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull(),version:integer('version').notNull().default(0),deletedAt:text('deleted_at'),idempotencyKey:text('idempotency_key').notNull(),
+},t=>[uniqueIndex('mario_expenses_owner_key').on(t.ownerId,t.idempotencyKey),index('mario_expenses_owner_date').on(t.ownerId,t.occurredAt).where(sql`${t.deletedAt} IS NULL`)]);
+export const warehouseOrderAudit = sqliteTable('warehouse_order_audit', {
+ id:integer('id').primaryKey({autoIncrement:true}),orderId:integer('order_id').notNull().references(()=>warehouseOrders.id),userId:integer('user_id').references(()=>users.id,{onDelete:'set null'}),
+ operation:text('operation').notNull(),beforeJson:text('before_json').notNull(),afterJson:text('after_json').notNull(),createdAt:text('created_at').notNull(),
+},t=>[index('warehouse_order_audit_order').on(t.orderId,t.id)]);
+
+// Catálogo comercial exclusivo del Galpón. Cantidades base en ml (L) o unidades enteras (u).
+export const warehouseBases=sqliteTable('warehouse_bases',{
+ id:integer('id').primaryKey({autoIncrement:true}),name:text('name').notNull(),category:text('category').notNull().default(''),variety:text('variety').notNull().default(''),description:text('description').notNull().default(''),unit:text('unit').notNull(),mode:text('mode').notNull(),stockQty:integer('stock_qty').notNull().default(0),minQty:integer('min_qty').notNull().default(0),rawCostCents:integer('raw_cost_cents'),active:integer('active').notNull().default(1),version:integer('version').notNull().default(0),createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull(),
+});
+export const warehouseSupplies=sqliteTable('warehouse_supplies',{
+ id:integer('id').primaryKey({autoIncrement:true}),name:text('name').notNull(),kind:text('kind').notNull(),capacityMl:integer('capacity_ml').notNull().default(0),model:text('model').notNull().default(''),costCents:integer('cost_cents'),trackStock:integer('track_stock').notNull().default(0),stockUnits:integer('stock_units').notNull().default(0),active:integer('active').notNull().default(1),version:integer('version').notNull().default(0),updatedAt:text('updated_at').notNull(),
+});
+export const warehousePresentations=sqliteTable('warehouse_presentations',{
+ id:integer('id').primaryKey({autoIncrement:true}),baseId:integer('base_id').notNull().references(()=>warehouseBases.id),name:text('name').notNull(),code:text('code').notNull().default(''),barcode:text('barcode'),quantityPerUnit:integer('quantity_per_unit').notNull(),packUnits:integer('pack_units').notNull(),stockUnits:integer('stock_units').notNull().default(0),minUnits:integer('min_units').notNull().default(0),costConfig:text('cost_config').notNull().default('{}'),retailCents:integer('retail_cents'),targetBps:integer('target_bps').notNull().default(0),priceLevels:text('price_levels').notNull().default('[]'),referenceJson:text('reference_json'),active:integer('active').notNull().default(1),version:integer('version').notNull().default(0),createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull(),
+},t=>[index('warehouse_presentations_base').on(t.baseId),index('warehouse_presentations_code').on(t.code),index('warehouse_presentations_barcode').on(t.barcode)]);
+export const warehouseCatalogOperations=sqliteTable('warehouse_catalog_operations',{
+ id:integer('id').primaryKey({autoIncrement:true}),operation:text('operation').notNull(),baseId:integer('base_id').references(()=>warehouseBases.id),userId:integer('user_id').references(()=>users.id,{onDelete:'set null'}),occurredAt:text('occurred_at').notNull(),reason:text('reason').notNull(),requestJson:text('request_json').notNull(),snapshotJson:text('snapshot_json').notNull(),idempotencyKey:text('idempotency_key').notNull().unique(),
+},t=>[index('warehouse_catalog_operations_date').on(t.occurredAt,t.id)]);
+export const warehouseCatalogAudit=sqliteTable('warehouse_catalog_audit',{
+ id:integer('id').primaryKey({autoIncrement:true}),entity:text('entity').notNull(),entityId:integer('entity_id').notNull(),userId:integer('user_id').references(()=>users.id,{onDelete:'set null'}),beforeJson:text('before_json'),afterJson:text('after_json').notNull(),createdAt:text('created_at').notNull(),
+},t=>[index('warehouse_catalog_audit_entity').on(t.entity,t.entityId,t.id)]);
+export const warehouseRemits=sqliteTable('warehouse_remits',{
+ id:integer('id').primaryKey({autoIncrement:true}),orderId:integer('order_id').notNull().references(()=>warehouseOrders.id),orderVersion:integer('order_version').notNull(),snapshotJson:text('snapshot_json').notNull(),issuedAt:text('issued_at').notNull(),userId:integer('user_id').references(()=>users.id,{onDelete:'set null'}),
+},t=>[uniqueIndex('warehouse_remits_order_version').on(t.orderId,t.orderVersion)]);
+export const warehouseCatalogImports=sqliteTable('warehouse_catalog_imports',{
+ sourceKey:text('source_key').primaryKey(),presentationId:integer('presentation_id').notNull().references(()=>warehousePresentations.id),sourceJson:text('source_json').notNull(),importedAt:text('imported_at').notNull(),
+});
+
+export const warehouseProductionTasks=sqliteTable('warehouse_production_tasks',{
+ id:integer('id').primaryKey({autoIncrement:true}),businessUnitId:integer('business_unit_id').notNull().references(()=>businessUnits.id),kind:text('kind').notNull(),origin:text('origin').notNull(),baseId:integer('base_id').notNull().references(()=>warehouseBases.id),presentationId:integer('presentation_id').references(()=>warehousePresentations.id),targetQty:integer('target_qty').notNull(),originalQty:integer('original_qty').notNull(),completedQty:integer('completed_qty').notNull().default(0),status:text('status').notNull(),assignable:integer('assignable').notNull().default(1),notes:text('notes').notNull().default(''),sourcesJson:text('sources_json').notNull().default('[]'),activeKey:text('active_key').unique(),idempotencyKey:text('idempotency_key').unique(),version:integer('version').notNull().default(0),requestedAt:text('requested_at').notNull(),createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull(),userId:integer('user_id').references(()=>users.id,{onDelete:'set null'}),
+});
+export const warehouseProductionEvents=sqliteTable('warehouse_production_events',{
+ id:integer('id').primaryKey({autoIncrement:true}),taskId:integer('task_id').notNull().references(()=>warehouseProductionTasks.id),userId:integer('user_id').references(()=>users.id,{onDelete:'set null'}),operation:text('operation').notNull(),quantity:integer('quantity').notNull().default(0),notes:text('notes').notNull().default(''),occurredAt:text('occurred_at').notNull(),beforeJson:text('before_json'),afterJson:text('after_json').notNull(),idempotencyKey:text('idempotency_key').unique(),requestJson:text('request_json'),
 });

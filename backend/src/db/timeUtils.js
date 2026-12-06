@@ -31,3 +31,8 @@ function getArgentinaTime() {
 }
 
 export { getArgentinaTime };
+
+export function cordobaNow(now=new Date()) {
+ const p=Object.fromEntries(new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Argentina/Cordoba',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));
+ return p.year+'-'+p.month+'-'+p.day+' '+p.hour+':'+p.minute+':'+p.second;
+}

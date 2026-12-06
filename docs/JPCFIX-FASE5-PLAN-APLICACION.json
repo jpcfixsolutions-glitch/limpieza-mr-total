@@ -1,0 +1,134 @@
+{
+  "source": "jpcfix-envasados-fase5",
+  "sourceHash": "94eb7a8df6d6713ee0b1dcfd58b46962509b2baacdc09f3279f663eaa4fffac9",
+  "previewToken": "[redactado: token de conciliación de la sesión]",
+  "identified": 54,
+  "previous": {
+    "traditional": 1178,
+    "liquids": 63,
+    "presentations": 0,
+    "bases": 0
+  },
+  "families": [
+    "Lavandinas",
+    "Detergentes x 5 litros",
+    "Desodorantes desinfectantes para pisos",
+    "Desodorantes x 5 litros",
+    "Jabón líquido para ropa Ariel",
+    "Jabón líquido para ropa Skip",
+    "Suavizantes",
+    "Suavizantes x 5 litros",
+    "Líquido para lampazos siliconado",
+    "Insecticidas K-Otrina",
+    "Insecticidas K-Otrina base",
+    "Flit",
+    "Creolina",
+    "Gel capilar",
+    "Silicona al solvente Premium",
+    "Banda negra",
+    "Shampoo para auto siliconado",
+    "Cloro",
+    "Precipitante",
+    "Alguicida",
+    "Regulador de pH"
+  ],
+  "warnings": [
+    {
+      "key": "p1-24",
+      "name": "SUAVIZANTE x 1 lt. Rocío de Cielo (celeste)",
+      "missingCode": true,
+      "capacityPending": false,
+      "pricePending": false,
+      "independentPackPrice": false
+    },
+    {
+      "key": "p1-25",
+      "name": "SUAVIZANTE x 1 lt. Caricias de Sol (amarillo)",
+      "missingCode": true,
+      "capacityPending": false,
+      "pricePending": false,
+      "independentPackPrice": false
+    },
+    {
+      "key": "p1-26",
+      "name": "SUAVIZANTE x 1 lt. Ternura Matinal (rosa)",
+      "missingCode": true,
+      "capacityPending": false,
+      "pricePending": false,
+      "independentPackPrice": false
+    },
+    {
+      "key": "p1-27",
+      "name": "SUAVIZANTE x 1 lt. Brisa Otoñal (blanco)",
+      "missingCode": true,
+      "capacityPending": false,
+      "pricePending": false,
+      "independentPackPrice": false
+    },
+    {
+      "key": "p1-28",
+      "name": "SUAVIZANTE x 1 lt. Vida Libre (lila)",
+      "missingCode": true,
+      "capacityPending": false,
+      "pricePending": false,
+      "independentPackPrice": false
+    },
+    {
+      "key": "p2-05",
+      "name": "INSECTICIDA (K-OTRINA) BASE CUCARACHA",
+      "missingCode": true,
+      "capacityPending": true,
+      "pricePending": false,
+      "independentPackPrice": false
+    },
+    {
+      "key": "p2-06",
+      "name": "INSECTICIDA (K-OTRINA) BASE ALACRÁN",
+      "missingCode": true,
+      "capacityPending": true,
+      "pricePending": false,
+      "independentPackPrice": false
+    },
+    {
+      "key": "p2-08",
+      "name": "CREOLINA x 500 ML.",
+      "missingCode": false,
+      "capacityPending": false,
+      "pricePending": true,
+      "independentPackPrice": false
+    },
+    {
+      "key": "p2-09",
+      "name": "GEL TOTAL x 470 ml. (Efecto Húmedo)",
+      "missingCode": true,
+      "capacityPending": false,
+      "pricePending": true,
+      "independentPackPrice": false
+    },
+    {
+      "key": "p2-10",
+      "name": "GEL TOTAL x 250 ml. (Efecto Húmedo)",
+      "missingCode": true,
+      "capacityPending": false,
+      "pricePending": true,
+      "independentPackPrice": false
+    },
+    {
+      "key": "p2-11",
+      "name": "GEL MASTER x 470 ml.",
+      "missingCode": true,
+      "capacityPending": false,
+      "pricePending": false,
+      "independentPackPrice": false
+    },
+    {
+      "key": "p2-12",
+      "name": "GEL MASTER x 250 ml.",
+      "missingCode": true,
+      "capacityPending": false,
+      "pricePending": false,
+      "independentPackPrice": true
+    }
+  ],
+  "productionModified": false
+}

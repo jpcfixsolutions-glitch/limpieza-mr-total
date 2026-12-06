@@ -1,3 +1,5 @@
+import productionRoutes from './warehouseProduction.routes.js';
+import catalogRoutes from './warehouseCatalog.routes.js';
 import { WarehouseStockOptionsService } from '../services/warehouseStockOptions.service.js';
 import { WarehouseLiquidsService } from '../services/warehouseLiquids.service.js';
 import { sendControllerError } from '../controllers/controllerError.js';
@@ -9,6 +11,8 @@ import { requireBusinessUnit } from "../middleware/businessUnit.middleware.js";
 
 const router = Router();
 router.use(authenticate, requireRole("admin", "EMPLEADO_GALPON"), requireBusinessUnit("WAREHOUSE"));
+router.use("/catalog",catalogRoutes);
+router.use(productionRoutes);
 const adminOnly = requireRole("admin");
 const liquidAction = action => async (req, res) => {
   try { res.set('Cache-Control','no-store').json(await action(req)); }
@@ -34,8 +38,10 @@ router.get("/operations", WarehouseController.operations);
 router.post("/production-preview", WarehouseController.productionPreview);
 router.post("/customers", WarehouseController.createCustomer);
 router.get("/orders", WarehouseController.listOrders);
-router.post("/orders", WarehouseController.createOrder);
-router.put("/orders/:id", adminOnly, WarehouseController.updateOrder);
+router.post("/orders", adminOnly, WarehouseController.createOrder);
+router.put("/orders/:id", WarehouseController.updateOrder);
+router.post("/orders/:id/reopen", adminOnly, WarehouseController.reopenOrder);
+router.put("/customers/:id", adminOnly, WarehouseController.updateCustomer);
 router.patch("/orders/:id/status", WarehouseController.changeOrderStatus);
 router.patch("/orders/:id/items/:itemId/status", WarehouseController.changeItemStatus);
 router.patch("/stock/:id", WarehouseController.updateStock);

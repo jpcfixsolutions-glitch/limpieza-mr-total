@@ -1,3 +1,4 @@
+import {Input} from './FormControls.jsx';
 import { cashExpensesForRegister } from '../../utils/localExpenses.js';
 import { LocalExpensesPanel } from './LocalExpensesPanel.jsx';
 import { useState, useEffect, useCallback, Fragment } from "react";
@@ -231,7 +232,7 @@ export function CajaView({ role = "admin", isCajaOpen, register, onOpenCaja, onC
               <div className="flex flex-wrap items-center gap-2">
                 <div className="flex items-center gap-2">
                   <span className="text-foreground/70 font-bold text-sm whitespace-nowrap">Desde</span>
-                  <input
+                  <Input
                     type="date"
                     value={dateFrom}
                     max={dateTo || undefined}
@@ -241,7 +242,7 @@ export function CajaView({ role = "admin", isCajaOpen, register, onOpenCaja, onC
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="text-foreground/70 font-bold text-sm whitespace-nowrap">Hasta</span>
-                  <input
+                  <Input
                     type="date"
                     value={dateTo}
                     min={dateFrom || undefined}

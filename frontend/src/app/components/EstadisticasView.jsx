@@ -1,3 +1,4 @@
+import { MarioExpensesPanel } from './MarioExpensesPanel.jsx';
 import { useState, useEffect } from "react";
 import { DollarSign, Package, Banknote, CreditCard, TrendingDown, Wallet, RefreshCw, PackageMinus, Unlock, Lock, BookUp, Clock, ChevronDown, ChevronUp, Plus, Eye, Trophy } from "lucide-react";
 import { toast } from "sonner";
@@ -40,6 +41,8 @@ function fmtDDMM(str) {
 const MONTH_NAMES_LONG  = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
 
 export function EstadisticasView() {
+  const [marioAccess,setMarioAccess]=useState(false);
+  useEffect(()=>{api.get('/mario/access').then(r=>setMarioAccess(r.data.allowed)).catch(()=>setMarioAccess(false));},[]);
   const [activePage, setActivePage]       = useState("finances");
   const [period, setPeriod]               = useState("mensual");
   const [cajasCerradas, setCajasCerradas] = useState([]);
@@ -210,6 +213,7 @@ export function EstadisticasView() {
     history: { title: "Historial", description: "Movimientos y resultados por período" },
   };
 
+  if(activePage==='mario' && marioAccess) return <main className="flex-1 p-4 md:p-8 pb-24 space-y-6"><h1 className="font-black text-3xl">Mario</h1><div className="flex flex-wrap gap-3">{[['finances','Finanzas'],['profitability','Rentabilidad'],['history','Historial'],['mario','Mario']].map(([id,label])=><button key={id} className="rounded-xl bg-surface border border-foreground/15 px-4 py-2 font-bold" onClick={()=>setActivePage(id)}>{label}</button>)}</div><MarioExpensesPanel/></main>;
   // ── Render ────────────────────────────────────────────────────────────────
   return (
     <div className="flex-1 p-4 pb-20 md:p-8 overflow-y-auto relative">
@@ -227,6 +231,7 @@ export function EstadisticasView() {
               ["finances", "Finanzas"],
               ["profitability", "Rentabilidad"],
               ["history", "Historial"],
+              ...(marioAccess ? [["mario","Mario"]] : []),
             ].map(([id, label]) => (
               <button key={id} onClick={() => setActivePage(id)}
                 className={`px-4 py-2 rounded-lg text-sm font-bold whitespace-nowrap transition-all ${activePage === id ? "bg-secondary text-foreground shadow-sm" : "text-foreground/70 hover:text-foreground"}`}>

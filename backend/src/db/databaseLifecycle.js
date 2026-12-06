@@ -1,3 +1,6 @@
+import {warehouseProductionTasksMigration} from './warehouseProductionTasksMigration.js';
+import { warehouseCatalogMigration } from './warehouseCatalogMigration.js';
+import { warehouseOperationalStatusMigration } from './warehouseOperationalStatusMigration.js';
 import { warehouseStockOptionsMigration } from './warehouseStockOptionsMigration.js';
 import { warehouseLiquidsMigration, verifyWarehouseLiquidsCompatibility } from './warehouseLiquidsMigration.js';
 import { getTableColumns, getTableName } from "drizzle-orm";
@@ -468,7 +471,8 @@ const migrations = [
   },
 ];
 
-migrations.push(warehouseFinanceMigration, warehouseSettingsMigration, warehouseLiquidsMigration, warehouseStockOptionsMigration, warehouseExpenseStatesMigration, localExpenseStatesMigration, localPartialPaymentsMigration);
+import { functionalUpdateMigration } from './functionalUpdateMigration.js';
+migrations.push(warehouseFinanceMigration, warehouseSettingsMigration, warehouseLiquidsMigration, warehouseStockOptionsMigration, warehouseExpenseStatesMigration, localExpenseStatesMigration, localPartialPaymentsMigration, functionalUpdateMigration, warehouseOperationalStatusMigration, warehouseCatalogMigration, warehouseProductionTasksMigration);
 
 function quoteIdentifier(identifier) {
   return `"${String(identifier).replaceAll('"', '""')}"`;
@@ -494,10 +498,11 @@ export async function applyDatabaseMigrations() {
     if (applied.has(migration.id)) continue;
 
     if (migration.id === warehouseLiquidsMigration.id) await verifyWarehouseLiquidsCompatibility(client);
+    const statements=migration.prepare?await migration.prepare(client):migration.statements;
 
     await client.batch(
       [
-        ...migration.statements,
+        ...statements,
         {
           sql: `INSERT OR IGNORE INTO ${MIGRATIONS_TABLE} (id) VALUES (?)`,
           args: [migration.id],

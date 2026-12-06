@@ -26,11 +26,18 @@ before(async () => {
     "INSERT INTO business_units VALUES(1,'LOCAL','Local','retail',1,NULL,NULL),(2,'WAREHOUSE','Galpón','warehouse',1,NULL,NULL)",
     "INSERT INTO users VALUES(1,'admin'),(2,'EMPLEADO_GALPON')",
     "INSERT INTO customers VALUES(1,1,'Cliente','Local'),(2,2,'Cliente','Galpón')",
-    "INSERT INTO warehouse_orders VALUES(1,2,2,'confirmed',1000,0,'2026-11-12 23:59:59',NULL,NULL),(2,2,2,'confirmed',500,0,'2026-11-13 00:00:00',NULL,NULL),(3,2,2,'cancelled',300,0,'2026-11-13 10:00:00',NULL,NULL),(4,2,2,'dispatched',600,1,'2026-11-13 09:00:00',NULL,NULL),(5,1,1,'confirmed',90000,0,'2026-11-13 09:00:00',NULL,NULL)",
+    "INSERT INTO warehouse_orders(id,business_unit_id,customer_id,status,total,charge_to_account,created_at,ready_at,delivered_at) VALUES(1,2,2,'confirmed',1000,0,'2026-11-12 23:59:59',NULL,NULL),(2,2,2,'confirmed',500,0,'2026-11-13 00:00:00',NULL,NULL),(3,2,2,'cancelled',300,0,'2026-11-13 10:00:00',NULL,NULL),(4,2,2,'dispatched',600,1,'2026-11-13 09:00:00',NULL,NULL),(5,1,1,'confirmed',90000,0,'2026-11-13 09:00:00',NULL,NULL)",
     "INSERT INTO warehouse_order_items VALUES(1,1,'Producto',2,1000)",
     "INSERT INTO account_movements VALUES(1,2,2,'pago',200,'Pago combinado','2026-11-13 15:00:00'),(2,2,2,'cargo',600,NULL,'2026-11-13 09:00:00'),(3,1,1,'pago',99000,'Efectivo','2026-11-13 11:00:00'),(4,2,2,'pago',25,'Tarjeta','2026-11-13 16:00:00'),(5,2,2,'pago',10,'Transferencia','2026-11-14 00:00:00')",
     "INSERT INTO account_payment_details VALUES(1,1,'Efectivo',80),(2,1,'Transferencia',120)",
   ], "write");
+  await client.execute('ALTER TABLE warehouse_orders ADD COLUMN dispatched_at TEXT');
+  await client.execute('ALTER TABLE warehouse_order_items ADD COLUMN removed_at TEXT');
+  await client.execute('ALTER TABLE warehouse_order_items ADD COLUMN unit_cost REAL DEFAULT 0');
+  await client.execute('ALTER TABLE warehouse_order_items ADD COLUMN liquid_product_id INTEGER');
+  const {warehouseCatalogMigration}=await import('../db/warehouseCatalogMigration.js');
+  await client.batch(warehouseCatalogMigration.statements,'write');
+  await client.batch((await import('../db/warehouseProductionTasksMigration.js')).warehouseProductionTasksMigration.statements,'write');
   const { warehouseFinanceMigration } = await import("../db/warehouseFinanceMigration.js");
   await client.batch(warehouseFinanceMigration.statements, "write");
   await client.batch(warehouseFinanceMigration.statements, "write");
@@ -53,17 +60,17 @@ test("períodos argentinos, días reales y valor comercial independiente de pago
   assert.deepEqual(activityPeriod("month", "2026-12-31"), { period: "month", start: "2026-12-01", end: "2027-01-01" });
   assert.deepEqual(activityPeriod("all"), { period: "all", start: null, end: null });
   for (const date of ["2026-02-30", "2026-13-01", "2026-00-01", "bad"]) assert.throws(() => activityDate(date), (e) => e.status === 400);
-  const { summary, days } = await service.stats(unit, { date: "2026-11-13" });
+  const { summary, days } = await service.stats(unit, { period: "day", date: "2026-11-13" });
   assert.equal(summary.orders, 3);
-  assert.equal(summary.orderCents, 140000);
+  assert.equal(summary.orderCents, 0, "pedidos sin entregar no son ventas concretadas");
   assert.equal(summary.cashCents, 8000);
   assert.equal(summary.transferCents, 12000);
   assert.equal(summary.otherCents, 2500);
   assert.equal(summary.incomeCents, 22500);
   assert.equal(summary.netCents, 22500);
   assert.equal(days.length, 1);
-  assert.equal((await service.stats(unit, { date: "2026-11-12" })).summary.incomeCents, 0);
-  assert.equal((await service.stats(unit, { date: "2026-11-14" })).summary.orders, 0);
+  assert.equal((await service.stats(unit, { period: "day", date: "2026-11-12" })).summary.incomeCents, 0);
+  assert.equal((await service.stats(unit, { period: "day", date: "2026-11-14" })).summary.orders, 0);
   await assert.rejects(() => service.stats({ id: 1, code: "LOCAL" }), (e) => e.status === 403);
 });
 
@@ -72,15 +79,15 @@ test("cobros parciales, combinados y devolución en fecha real sin duplicación"
   const first = await service.receipt(unit, 1, data, 1);
   assert.equal(first.occurred_at, "2026-11-13 23:59:00");
   assert.equal((await service.receipt(unit, 1, data, 1)).id, first.id);
-  assert.equal((await service.stats(unit, { date: "2026-11-13" })).summary.incomeCents, 47500);
+  assert.equal((await service.stats(unit, { period: "day", date: "2026-11-13" })).summary.incomeCents, 47500);
   assert.equal((await service.day(unit, "2026-11-12")).orders[0].paidCents, 25000);
   for (const id of [3, 4, 5]) await assert.rejects(() => service.receipt(unit, id, { ...data, idempotencyKey: `invalid-${id}` }, 1), (e) => [404, 409].includes(e.status));
   await assert.rejects(() => service.receipt(unit, 1, { ...data, cash: 900, idempotencyKey: "overpay" }, 1), (e) => e.status === 400);
   const refund = { reversalOfId: first.id, reason: "Corrección", occurredAt: "2026-11-14T00:01", idempotencyKey: "refund-1" };
   await service.receipt(unit, 1, refund, 1);
   await service.receipt(unit, 1, refund, 1);
-  assert.equal((await service.stats(unit, { date: "2026-11-14" })).summary.incomeCents, -24000);
-  assert.equal((await service.stats(unit, { date: "2026-11-13" })).summary.incomeCents, 47500, "devolver mañana conserva el cobro de hoy");
+  assert.equal((await service.stats(unit, { period: "day", date: "2026-11-14" })).summary.incomeCents, -24000);
+  assert.equal((await service.stats(unit, { period: "day", date: "2026-11-13" })).summary.incomeCents, 47500, "devolver mañana conserva el cobro de hoy");
   await assert.rejects(() => service.receipt(unit, 1, { ...refund, idempotencyKey: "refund-2" }, 1), (e) => e.status === 409);
   const concurrent = await Promise.allSettled([1, 2].map((n) => service.receipt(unit, 2, { cash: 400, idempotencyKey: `parallel-${n}`, occurredAt: "2026-11-13" }, 1)));
   assert.equal(concurrent.filter((r) => r.status === "fulfilled").length, 1);
@@ -90,14 +97,14 @@ test("gastos con fecha propia, revisiones auditadas y borrado lógico; balances 
   const payload = { status: "paid", paidAt: "2026-11-15T00:00", concept: "Flete", amount: 30.15, method: "transfer", occurredAt: "2026-11-15T00:00", idempotencyKey: "expense-1" };
   const expense = await service.expense(unit, payload, 1);
   assert.equal((await service.expense(unit, payload, 1)).id, expense.id);
-  assert.equal((await service.stats(unit, { date: "2026-11-15" })).summary.expenseCents, 3015);
+  assert.equal((await service.stats(unit, { period: "day", date: "2026-11-15" })).summary.expenseCents, 3015);
   const edited = await service.expense(unit, { ...payload, amount: 40, occurredAt: "2026-11-16T12:00", expectedVersion: 0 }, 1, expense.id);
   assert.equal(edited.version, 1);
-  assert.equal((await service.stats(unit, { date: "2026-11-15" })).summary.expenseCents, 4000, "editar la fecha del gasto conserva la fecha efectiva del pago");
-  assert.equal((await service.stats(unit, { date: "2026-11-16" })).summary.netCents, 0);
+  assert.equal((await service.stats(unit, { period: "day", date: "2026-11-15" })).summary.expenseCents, 4000, "editar la fecha del gasto conserva la fecha efectiva del pago");
+  assert.equal((await service.stats(unit, { period: "day", date: "2026-11-16" })).summary.netCents, 0);
   await assert.rejects(() => service.expense(unit, { ...payload, expectedVersion: 0 }, 1, expense.id), (e) => e.status === 409);
   await service.expense(unit, { expectedVersion: 1 }, 1, expense.id, true);
-  assert.equal((await service.stats(unit, { date: "2026-11-16" })).days.length, 0);
+  assert.equal((await service.stats(unit, { period: "day", date: "2026-11-16" })).days.length, 0);
   assert.equal((await client.execute("SELECT count(*) n FROM warehouse_expense_audit")).rows[0].n, 3);
   assert.equal((await client.execute("SELECT count(*) n FROM warehouse_expenses WHERE deleted_at IS NOT NULL")).rows[0].n, 1);
   for (const bad of [0, -1, 1.001, null, ""]) await assert.rejects(() => service.expense(unit, { ...payload, amount: bad, idempotencyKey: `bad-${bad}` }, 1), (e) => e.status === 400);
@@ -117,17 +124,17 @@ test("rutas de actividad y finanzas exigen administrador y unidad Galpón", asyn
   const headers = { Authorization: `Bearer ${jwt.sign({ id: 1, role: "admin" }, process.env.JWT_SECRET)}`, "X-Business-Unit": "WAREHOUSE", "Content-Type": "application/json" };
   const employee = `Bearer ${jwt.sign({ id: 2, role: "EMPLEADO_GALPON" }, process.env.JWT_SECRET)}`;
   try {
-    for (const [url, method] of [["/stats?date=2026-11-13", "GET"], ["/activity/2026-11-13", "GET"], ["/expenses", "POST"], ["/expenses/1", "PUT"], ["/expenses/1", "DELETE"], ["/expenses/1/status", "PATCH"], ["/orders/1/receipts", "POST"]]) {
+    for (const [url, method] of [["/stats?period=day&date=2026-11-13", "GET"], ["/activity/2026-11-13", "GET"], ["/expenses", "POST"], ["/expenses/1", "PUT"], ["/expenses/1", "DELETE"], ["/expenses/1/status", "PATCH"], ["/orders/1/receipts", "POST"]]) {
       const request = { method, headers, ...(method !== "GET" ? { body: "{}" } : {}) };
       assert.equal((await fetch(root + url, { ...request, headers: {} })).status, 401);
       assert.equal((await fetch(root + url, { ...request, headers: { ...headers, Authorization: employee } })).status, 403);
       assert.equal((await fetch(root + url, { ...request, headers: { ...headers, "X-Business-Unit": "LOCAL" } })).status, 403);
     }
-    const response = await fetch(root + "/stats?date=2026-11-13", { headers });
+    const response = await fetch(root + "/stats?period=day&date=2026-11-13", { headers });
     assert.equal(response.status, 200); assert.equal(response.headers.get("cache-control"), "no-store");
     assert.equal((await response.json()).summary.orders, 3);
     assert.equal((await fetch(root + "/activity/2026-11-12", { headers })).status, 200);
-    assert.equal((await fetch(root + "/stats?date=2026-13-01", { headers })).status, 400);
+    assert.equal((await fetch(root + "/stats?period=day&date=2026-13-01", { headers })).status, 400);
     assert.equal((await fetch(root + "/stats?period=year", { headers })).status, 400);
     const historical = await fetch(root + "/stats?period=all", { headers });
     assert.equal(historical.status, 200);
@@ -147,12 +154,12 @@ test("la medianoche argentina cambia el día sin depender de UTC ni del servidor
   try {
     const previous = await service.expense(unit, { status: "paid", concept: "Antes de medianoche", amount: 1, method: "cash", idempotencyKey: "midnight-before" }, 1);
     assert.equal(previous.occurred_at, "2026-12-31 23:59:59");
-    assert.equal((await service.stats(unit)).summary.expenseCents, 100);
+    assert.equal((await service.stats(unit,{period:'day'})).summary.expenseCents, 100);
     t.mock.timers.setTime(new Date("2027-01-01T03:00:00Z").getTime());
     const next = await service.expense(unit, { status: "paid", concept: "Después de medianoche", amount: 2, method: "cash", idempotencyKey: "midnight-after" }, 1);
     assert.equal(next.occurred_at, "2027-01-01 00:00:00");
-    assert.equal((await service.stats(unit)).summary.expenseCents, 200);
-    assert.equal((await service.stats(unit, { date: "2026-12-31" })).summary.expenseCents, 100);
+    assert.equal((await service.stats(unit,{period:'day'})).summary.expenseCents, 200);
+    assert.equal((await service.stats(unit, { period: "day", date: "2026-12-31" })).summary.expenseCents, 100);
   } finally { t.mock.timers.reset(); }
 });
 
@@ -229,7 +236,7 @@ test('Configuración: recuperación idempotente, snapshots y pago único de gast
 
 test('Recargos por tramo, historial, redondeo y devolución íntegra',async()=>{
   const { WarehouseSettingsService: settings }=await import('./warehouseSettings.service.js');
-  await client.execute("INSERT INTO warehouse_orders VALUES(100,2,2,'confirmed',100000,0,'2026-11-13 08:00:00',NULL,NULL)");
+  await client.execute("INSERT INTO warehouse_orders(id,business_unit_id,customer_id,status,total,charge_to_account,created_at,ready_at,delivered_at) VALUES(100,2,2,'confirmed',100000,0,'2026-11-13 08:00:00',NULL,NULL)");
   const methods=(await settings.get(unit)).methods;
   const card=methods.find(m=>m.name==='Tarjeta crédito'),cash=methods.find(m=>m.name==='Efectivo');
   const payload={payments:[{paymentMethodId:cash.id,amount:40000},{paymentMethodId:card.id,amount:60000,expectedSurchargeBps:1000}],occurredAt:'2026-11-13',idempotencyKey:'combined-surcharge'};

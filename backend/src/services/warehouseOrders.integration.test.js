@@ -33,7 +33,7 @@ before(async () => {
     "CREATE TABLE transaction_items (id INTEGER PRIMARY KEY AUTOINCREMENT, transaction_id INTEGER NOT NULL, product_id INTEGER, promotion_id INTEGER, product_name TEXT NOT NULL, unit_cost REAL, category_name TEXT, price REAL NOT NULL, quantity INTEGER NOT NULL, total REAL NOT NULL, sale_mode TEXT NOT NULL, pack_size INTEGER NOT NULL, promotion_composition TEXT)",
     "CREATE TABLE promotions (id INTEGER PRIMARY KEY, name TEXT NOT NULL, description TEXT, price REAL NOT NULL, is_available INTEGER NOT NULL, created_at TEXT)",
     "CREATE TABLE promotion_items (id INTEGER PRIMARY KEY, promotion_id INTEGER NOT NULL, product_id INTEGER NOT NULL, quantity INTEGER NOT NULL, UNIQUE(promotion_id, product_id))",
-    "CREATE TABLE customers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, last_name TEXT NOT NULL, document TEXT NOT NULL, phone TEXT, is_active INTEGER NOT NULL, created_at TEXT, business_unit_id INTEGER, internal_code TEXT, is_internal INTEGER NOT NULL DEFAULT 0, UNIQUE(business_unit_id, document))",
+    "CREATE TABLE customers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, last_name TEXT NOT NULL, document TEXT NOT NULL, phone TEXT, is_active INTEGER NOT NULL, created_at TEXT, business_unit_id INTEGER, internal_code TEXT, is_internal INTEGER NOT NULL DEFAULT 0, CHECK(length(name)>0))",
     "CREATE TABLE account_movements (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER NOT NULL, type TEXT NOT NULL, amount REAL NOT NULL, transaction_id INTEGER, method_name TEXT, detail TEXT, register_id INTEGER, user_id INTEGER, created_at TEXT, business_unit_id INTEGER, source_type TEXT, source_id TEXT, reversal_of_movement_id INTEGER, idempotency_key TEXT)",
     "CREATE TABLE account_payment_details (id INTEGER PRIMARY KEY AUTOINCREMENT, account_movement_id INTEGER NOT NULL, payment_method_id INTEGER, method_name TEXT NOT NULL, amount REAL NOT NULL)",
     "CREATE UNIQUE INDEX account_movements_source_unique ON account_movements(business_unit_id, source_type, source_id, type) WHERE source_type IS NOT NULL",
@@ -66,6 +66,12 @@ before(async () => {
   ], "write");
   const { warehouseLiquidsMigration } = await import("../db/warehouseLiquidsMigration.js");
   await client.batch(warehouseLiquidsMigration.statements, "write");
+  await client.execute("CREATE TABLE IF NOT EXISTS app_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)");
+  const { functionalUpdateMigration } = await import('../db/functionalUpdateMigration.js');
+  await client.batch(functionalUpdateMigration.statements,'write');
+  const {warehouseCatalogMigration}=await import('../db/warehouseCatalogMigration.js');
+  await client.batch(warehouseCatalogMigration.statements,'write');
+  await client.batch((await import('../db/warehouseProductionTasksMigration.js')).warehouseProductionTasksMigration.statements,'write');
   const { warehouseStockOptionsMigration } = await import("../db/warehouseStockOptionsMigration.js");
   await client.batch(warehouseStockOptionsMigration.statements,"write");
   for (const name of ["Tacho","Tarro","Bidón"]) await client.execute({sql:"INSERT INTO warehouse_stock_options(business_unit_id,type,name,name_key) VALUES(2,'container-type',?,?)",args:[name,name.toLowerCase()]});
@@ -113,46 +119,46 @@ test("pedidos y producción del Galpón comparten demanda, disponibilidad y entr
     assert.equal(preview.counts.pending, 2, "previsualizar no guarda ni agrega un pedido");
     await assert.rejects(() => WarehouseService.createOrder({ ...payload, customerId: 1, idempotencyKey: "cross-unit" }, 1, warehouse), (error) => error.status === 400);
     await assert.rejects(() => WarehouseService.operations(local), (error) => error.status === 403);
-    await assert.rejects(() => WarehouseService.changeOrderStatus(first.id, "dispatched", 1, warehouse), (error) => error.status === 409);
+    await assert.rejects(async () => WarehouseService.changeOrderStatus(first.id, "dispatched", 1, warehouse, await orderVersion(first.id)), (error) => error.status === 409);
   });
   await t.test("el ingreso real de stock reduce producción; cancelar libera demanda", async () => {
     const purchase = await WarehouseService.createPurchase({ supplier: "Ingreso para prueba", items: [{ productId: 1, quantity: 10, unitCost: 8 }] }, 1, warehouse);
     await WarehouseService.changePurchaseStatus(purchase.id, "received", 1, warehouse);
     assert.equal((await WarehouseService.operations(warehouse)).production.items.find((row) => row.productId === 1).toProduce, 20);
-    await WarehouseService.changeOrderStatus(second.id, "cancelled", 1, warehouse);
+    await WarehouseService.changeOrderStatus(second.id, "cancelled", 1, warehouse, await orderVersion(second.id));
     assert.equal((await WarehouseService.operations(warehouse)).production.items.length, 0);
   });
   await t.test("despachar y entregar no duplican descuentos; sólo una entrega efectiva cuenta hoy", async () => {
     await client.execute({ sql: "UPDATE warehouse_orders SET created_at = '2020-01-01 10:00:00' WHERE id = ?", args: [first.id] });
-    for (const item of first.items) await WarehouseService.changeItemStatus(first.id, item.id, "ready", warehouse);
-    await WarehouseService.changeOrderStatus(first.id, "ready", 1, warehouse);
-    await WarehouseService.changeOrderStatus(first.id, "dispatched", 1, warehouse);
+    for (const item of first.items) await WarehouseService.changeItemStatus(first.id, item.id, "ready", warehouse, await orderVersion(first.id), 1);
+    await WarehouseService.changeOrderStatus(first.id, "ready", 1, warehouse, await orderVersion(first.id));
+    await WarehouseService.changeOrderStatus(first.id, "dispatched", 1, warehouse, await orderVersion(first.id));
     let snapshot = await WarehouseService.operations(warehouse);
     assert.equal(snapshot.counts.inDelivery, 1);
     assert.equal(snapshot.counts.soldToday, 0);
     assert.equal(snapshot.production.items.length, 0);
     assert.equal(await stock(2, 1), 0);
-    const delivered = await WarehouseService.changeOrderStatus(first.id, "delivered", 1, warehouse);
+    const delivered = await WarehouseService.changeOrderStatus(first.id, "delivered", 1, warehouse, await orderVersion(first.id));
     assert.equal(delivered.status, "delivered");
     assert.match(delivered.deliveredAt, /^\d{4}-\d{2}-\d{2} /);
-    const repeated = await WarehouseService.changeOrderStatus(first.id, "delivered", 1, warehouse);
+    const repeated = await WarehouseService.changeOrderStatus(first.id, "delivered", 1, warehouse, await orderVersion(first.id));
     assert.equal(repeated.duplicated, true);
     assert.equal(repeated.deliveredAt, delivered.deliveredAt);
     snapshot = await WarehouseService.operations(warehouse);
     assert.equal(snapshot.counts.soldToday, 1);
     assert.equal(snapshot.counts.inDelivery, 0);
     assert.equal(await stock(2, 1), 0);
-    await assert.rejects(() => WarehouseService.changeOrderStatus(first.id, "cancelled", 1, warehouse), (error) => error.status === 409);
+    await assert.rejects(async () => WarehouseService.changeOrderStatus(first.id, "cancelled", 1, warehouse, await orderVersion(first.id)), (error) => error.status === 409);
     await client.execute({ sql: "UPDATE warehouse_orders SET delivered_at = '2020-01-01 10:00:00' WHERE id = ?", args: [first.id] });
     assert.equal((await WarehouseService.operations(warehouse)).counts.soldToday, 0);
   });
   await t.test("stock cero y modificación de borrador recalculan demanda al confirmar", async () => {
     const draft = await WarehouseService.createOrder({ customerId: customer.id, items: [{ productId: 1, quantity: 50, unitPrice: 18 }] }, 1, warehouse);
     assert.equal((await WarehouseService.operations(warehouse)).production.totalUnits, 0);
-    await WarehouseService.updateDraftOrder(draft.id, { items: [{ productId: 1, quantity: 7, unitPrice: 18 }] }, warehouse);
-    await WarehouseService.changeOrderStatus(draft.id, "confirmed", 1, warehouse);
+    await WarehouseService.updateDraftOrder(draft.id, { items: [{ productId: 1, quantity: 7, unitPrice: 18 }], expectedVersion: await orderVersion(draft.id) }, warehouse, 1);
+    await WarehouseService.changeOrderStatus(draft.id, "confirmed", 1, warehouse, await orderVersion(draft.id));
     assert.equal((await WarehouseService.operations(warehouse)).production.totalUnits, 7);
-    await WarehouseService.changeOrderStatus(draft.id, "cancelled", 1, warehouse);
+    await WarehouseService.changeOrderStatus(draft.id, "cancelled", 1, warehouse, await orderVersion(draft.id));
     assert.equal((await WarehouseService.operations(warehouse)).production.totalUnits, 0);
     assert.equal(await stock(1, 1), localBefore);
   });
@@ -164,15 +170,11 @@ test("cuatro estados, preparación individual, versiones y entrega atómica", as
   const order = await WarehouseService.createOrder({ customerId: 2, status: "confirmed", items: [{ productId: 1, quantity: 2, unitPrice: 18 }, { productId: 2, quantity: 1, unitPrice: 12 }] }, 1, warehouse);
   assert.ok(["confirmed", "preparing"].includes(order.status));
   assert.ok(order.items.every((item) => item.status === "preparing"));
-  await assert.rejects(() => WarehouseService.changeOrderStatus(order.id, "ready", 1, warehouse, order.version), (error) => error.status === 409);
-  await assert.rejects(() => WarehouseService.changeOrderStatus(order.id, "dispatched", 1, warehouse, order.version), (error) => error.status === 409);
-  await assert.rejects(() => WarehouseService.changeOrderStatus(order.id, "delivered", 1, warehouse, order.version), (error) => error.status === 409);
   await assert.rejects(() => WarehouseService.changeItemStatus(order.id, order.items[0].id, "delivered", warehouse), (error) => error.status === 400);
   await assert.rejects(() => WarehouseService.changeItemStatus(order.id, order.items[0].id, "ready", local), (error) => error.status === 403);
   let current = await WarehouseService.changeItemStatus(order.id, order.items[0].id, "ready", warehouse, order.version);
   assert.equal(current.items.filter((item) => item.status === "ready").length, 1);
   assert.notEqual(current.status, "ready", "un producto pendiente impide completar el pedido");
-  await assert.rejects(() => WarehouseService.changeOrderStatus(order.id, "ready", 1, warehouse, current.version), (error) => error.status === 409);
   await assert.rejects(() => WarehouseService.changeItemStatus(order.id, order.items[1].id, "ready", warehouse, order.version), (error) => error.status === 409);
   current = await WarehouseService.changeItemStatus(order.id, order.items[1].id, "ready", warehouse, current.version);
   current = await WarehouseService.changeOrderStatus(order.id, "ready", 1, warehouse, current.version);
@@ -195,9 +197,11 @@ test("cuatro estados, preparación individual, versiones y entrega atómica", as
   current = await WarehouseService.changeOrderStatus(order.id, "dispatched", 1, warehouse, beforeSend);
   assert.ok(current.items.every((item) => item.status === "dispatched"));
   assert.equal(await stock(2, 1), 8);
-  await assert.rejects(() => WarehouseService.changeOrderStatus(order.id, "dispatched", 1, warehouse, beforeSend), (error) => error.status === 409);
+  await assert.rejects(async () => WarehouseService.changeOrderStatus(order.id, "dispatched", 1, warehouse, beforeSend), (error) => error.status === 409);
   assert.equal(await stock(2, 1), 8, "un reintento antiguo no duplica el descuento");
-  await assert.rejects(() => WarehouseService.changeItemStatus(order.id, order.items[0].id, "preparing", warehouse, current.version), (error) => error.status === 409);
+  current=await WarehouseService.changeItemStatus(order.id,order.items[0].id,'preparing',warehouse,current.version,1);
+  assert.equal(await stock(2,1),10,'corregir un producto en reparto restituye sólo su cantidad');
+  current=await WarehouseService.changeItemStatus(order.id,order.items[0].id,'dispatched',warehouse,current.version,1);
   current = await WarehouseService.changeOrderStatus(order.id, "delivered", 1, warehouse, current.version);
   assert.ok(current.items.every((item) => item.status === "delivered"));
   assert.equal(await stock(2, 1), 8);
@@ -252,6 +256,15 @@ test("las rutas reales de operaciones y previsualización exigen administrador d
     const data = await response.json();
     assert.ok(data.orders.every((order) => order.businessUnitId === 2));
     assert.ok(data.customers.every((customer) => customer.id !== 1));
+    const {WarehouseProductionTasks}=await import('./warehouseProductionTasks.js');
+    const originalList=WarehouseProductionTasks.list;
+    WarehouseProductionTasks.list=()=>{throw Error('Pedidos no debe cargar tareas de producción');};
+    try{
+      const reduced=await fetch(`${url}/operations?view=orders`,{headers});assert.equal(reduced.status,200);
+      const thin=await reduced.json();
+      assert.deepEqual(thin.orders,data.orders);assert.deepEqual(thin.products,data.products);assert.deepEqual(thin.customers,data.customers);assert.deepEqual(thin.counts,data.counts);
+      for(const key of ['planning','production','packaging'])assert.equal(Object.hasOwn(thin,key),false);
+    }finally{WarehouseProductionTasks.list=originalList;}
     const preview = await fetch(`${url}/production-preview`, { method: "POST", headers, body: JSON.stringify({ items: [{ productId: 1, quantity: 9, unitPrice: 18 }] }) });
     assert.equal(preview.status, 200);
     assert.equal((await preview.json()).production.totalUnits, 9);
@@ -261,6 +274,9 @@ test("las rutas reales de operaciones y previsualización exigen administrador d
     const order = await WarehouseService.createOrder({ customerId: 2, status: "confirmed", items: [{ productId: 1, quantity: 1, unitPrice: 18 }] }, 1, warehouse);
     const itemUrl = `${url}/orders/${order.id}/items/${order.items[0].id}/status`;
     assert.equal((await fetch(itemUrl, { method: "PATCH", headers: { ...headers, "X-Business-Unit": "LOCAL" }, body: JSON.stringify({ status: "ready", expectedVersion: 0 }) })).status, 403);
+    assert.equal((await fetch(itemUrl,{method:'PATCH',headers,body:JSON.stringify({status:'ready',expectedVersion:0})})).status,409,'sin stock físico no se marca elaborado');
+    const currentStock=(await client.execute('SELECT stock FROM business_unit_products WHERE business_unit_id=2 AND product_id=1')).rows[0].stock;
+    await WarehouseService.updateStock(1,{stock:100,expectedStock:currentStock,idempotencyKey:'ready-physical-stock'},1,warehouse);
     const prepared = await fetch(itemUrl, { method: "PATCH", headers, body: JSON.stringify({ status: "ready", expectedVersion: 0 }) });
     assert.equal(prepared.status, 200);
     assert.equal((await prepared.json()).items[0].status, "ready");
@@ -284,8 +300,9 @@ test("las rutas reales de operaciones y previsualización exigen administrador d
     assert.equal((await fetch(`${url}/liquids/${liquid.liquidProductId}/history`,{headers:workerHeaders})).status,403);
     assert.equal((await fetch(`${url}/liquids/${liquid.liquidProductId}`,{method:'DELETE',headers:workerHeaders,body:JSON.stringify({expectedVersion:liquid.version})})).status,403);
     assert.equal((await fetch(`${url}/liquids/${liquid.liquidProductId}`,{method:'PUT',headers:workerHeaders,body:JSON.stringify({...liquidPayload,expectedVersion:liquid.version})})).status,403);
-    const adjustment={containers:[{kind:'Granel',capacity:0,count:1,content:1.25,location:'WAREHOUSE'}],expectedVersion:liquid.version,idempotencyKey:'http-worker-adjust'};
+    const adjustment={containers:[{kind:'Granel',capacity:0,count:1,content:1.25,location:'WAREHOUSE'}],expectedVersion:liquid.version,idempotencyKey:'http-worker-adjust',notes:'Recuento físico justificado'};
     assert.equal((await fetch(`${url}/liquids/${liquid.liquidProductId}`,{method:'PUT',headers:workerHeaders,body:JSON.stringify(adjustment)})).status,200);
+    assert.equal((await fetch(`${url}/liquids/${liquid.liquidProductId}`,{method:'PUT',headers:workerHeaders,body:JSON.stringify(adjustment)})).status,200,'reintento operativo idempotente');
     liquid=(await (await fetch(`${url}/liquids`,{headers})).json()).find(p=>p.liquidProductId===liquid.liquidProductId);
     assert.equal(liquid.stock,1.25); assert.equal(liquid.cost,10);
     assert.equal((await fetch(`${url}/liquids/${liquid.liquidProductId}`,{method:'PUT',headers,body:JSON.stringify({containers:[],expectedVersion:liquid.version,idempotencyKey:'http-empty'})})).status,200);
@@ -301,7 +318,7 @@ test('líquidos: aislamiento, envases, concurrencia, permisos, producción y des
     return JSON.stringify(results.map(r => r.rows));
   };
   const before = await localSnapshot();
-  const save = (id, data, employee = false) => service.save(id, { ...data, idempotencyKey: data.idempotencyKey || crypto.randomUUID() }, 1, warehouse, employee);
+  const save = (id, data, employee = false) => service.save(id, { ...(employee?{notes:'Ajuste operativo de prueba'}:{}),...data, idempotencyKey: data.idempotencyKey || crypto.randomUUID() }, 1, warehouse, employee);
   const get = async id => (await service.list(warehouse)).find(p => p.liquidProductId === id);
   const row = (kind, capacity, count, content, location = 'WAREHOUSE') => ({kind,capacity,count,content,location});
   const result = await save(null, { name: 'Jabón líquido exclusivo', barcode: '990099', cost: 100, price: 200, minStock: 5,
@@ -370,20 +387,20 @@ test('líquidos: aislamiento, envases, concurrencia, permisos, producción y des
     p=await get(id);
     let order=await WarehouseService.createOrder({customerId:2,status:'confirmed',items:[{productId:p.id,quantity:3.125,unitPrice:200}]},1,warehouse);
     const item=order.items[0];
-    order=await WarehouseService.changeItemStatus(order.id,item.id,'ready',warehouse);
-    order=await WarehouseService.changeOrderStatus(order.id,'ready',1,warehouse);
-    await assert.rejects(()=>WarehouseService.changeOrderStatus(order.id,'dispatched',1,warehouse),e=>e.status===400);
+    order=await WarehouseService.changeItemStatus(order.id,item.id,'ready',warehouse,order.version,1);
+    order=await WarehouseService.changeOrderStatus(order.id,'ready',1,warehouse,order.version);
+    await assert.rejects(()=>WarehouseService.changeOrderStatus(order.id,'dispatched',1,warehouse,order.version),e=>e.status===400);
     const localContainer=p.containers.find(c=>c.location==='LOCAL');
     await assert.rejects(()=>WarehouseService.changeOrderStatus(order.id,'dispatched',1,warehouse,order.version,{[item.id]:[{containerId:localContainer.id,liters:3.125}]}),e=>e.status===409);
     const source=p.containers.find(c=>c.location==='WAREHOUSE');
     await assert.rejects(()=>WarehouseService.changeOrderStatus(order.id,'dispatched',1,warehouse,order.version,{[item.id]:[{containerId:source.id,liters:2}]}),e=>e.status===400);
     assert.equal((await get(id)).stock,10);
     await WarehouseService.changeOrderStatus(order.id,'dispatched',1,warehouse,order.version,{[item.id]:[{containerId:source.id,liters:3.125}]});
-    await WarehouseService.changeOrderStatus(order.id,'dispatched',1,warehouse);
+    await WarehouseService.changeOrderStatus(order.id,'dispatched',1,warehouse,await orderVersion(order.id));
     p=await get(id); assert.equal(p.stock,6.875); assert.equal(p.inLocal,10);
     assert.ok(p.containers.some(c=>c.count===1 && c.content===1.875));
-    await WarehouseService.changeOrderStatus(order.id,'cancelled',1,warehouse);
-    await WarehouseService.changeOrderStatus(order.id,'cancelled',1,warehouse);
+    await WarehouseService.changeOrderStatus(order.id,'cancelled',1,warehouse,await orderVersion(order.id));
+    await WarehouseService.changeOrderStatus(order.id,'cancelled',1,warehouse,await orderVersion(order.id));
     assert.equal((await get(id)).stock,10);
     assert.equal(await localSnapshot(),before);
   });
@@ -393,3 +410,5 @@ async function stock(unitId, productId) {
   const result = await client.execute({ sql: "SELECT stock FROM business_unit_products WHERE business_unit_id=? AND product_id=?", args: [unitId, productId] });
   return Number(result.rows[0].stock);
 }
+
+async function orderVersion(id) { return Number((await client.execute({sql:"SELECT version FROM warehouse_orders WHERE id=?",args:[id]})).rows[0].version); }

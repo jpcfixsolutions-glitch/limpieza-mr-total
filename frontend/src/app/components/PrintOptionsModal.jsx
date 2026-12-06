@@ -1,3 +1,5 @@
+import {Input, Form} from './FormControls.jsx';
+import {ModalShell} from './ModalShell.jsx';
 import { useState } from "react";
 import { FileText, Printer, ReceiptText, X } from "lucide-react";
 
@@ -17,7 +19,7 @@ export function PrintOptionsModal({ transaction, onClose, onPrintThermal, onPrin
   };
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
+    <ModalShell onClose={onClose} className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
       <div className="bg-background rounded-2xl w-full max-w-xl border border-foreground/15 shadow-2xl overflow-hidden">
         <header className="p-6 border-b border-foreground/15 flex items-center justify-between gap-4">
           <div>
@@ -44,14 +46,14 @@ export function PrintOptionsModal({ transaction, onClose, onPrintThermal, onPrin
             </button>
           </div>
         ) : (
-          <form onSubmit={submitA4} className="p-6 space-y-5">
+          <Form onSubmit={submitA4} className="p-6 space-y-5">
             <div>
               <h3 className="font-black text-lg text-foreground">Datos para el remito A4</h3>
               <p className="text-sm text-foreground/60 mt-1">Estos datos se usan sólo para esta impresión.</p>
             </div>
             <label className="block text-sm font-bold text-foreground/80">
               Cliente
-              <input autoFocus required value={customerName} onChange={(event) => setCustomerName(event.target.value)} className="mt-2 w-full bg-surface text-foreground rounded-xl px-4 py-3 border border-foreground/15 focus:border-primary outline-none" placeholder="Nombre y apellido o razón social" />
+              <Input autoFocus required value={customerName} onChange={(event) => setCustomerName(event.target.value)} className="mt-2 w-full bg-surface text-foreground rounded-xl px-4 py-3 border border-foreground/15 focus:border-primary outline-none" placeholder="Nombre y apellido o razón social" />
             </label>
             <label className="block text-sm font-bold text-foreground/80">
               Dirección
@@ -63,9 +65,9 @@ export function PrintOptionsModal({ transaction, onClose, onPrintThermal, onPrin
                 <Printer size={18} /> Imprimir A4
               </button>
             </div>
-          </form>
+          </Form>
         )}
       </div>
-    </div>
+    </ModalShell>
   );
 }

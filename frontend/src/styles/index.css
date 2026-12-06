@@ -1,5 +1,11 @@
 @import './tailwind.css';
 
+/* Keep native numeric validation and mobile keyboards without native steppers. */
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+[role="option"][data-active="true"] { background-color: color-mix(in srgb, var(--color-primary) 12%, transparent); outline: 2px solid var(--color-primary); outline-offset: -2px; }
+
 :root {
   --color-background: #f5f6f8;
   --color-surface: #ffffff;
@@ -334,6 +340,8 @@ button:disabled {
     font-variant-numeric: tabular-nums;
   }
 
+}
+
   .a4-ticket {
     page: remito;
     display: flex;
@@ -510,4 +518,8 @@ button:disabled {
     text-align: right;
     font-size: 14px;
   }
+
+@media screen {
+  .print-document {display:none !important;}
+  .warehouse-remit-preview {width:190mm;min-width:190mm;padding:0;}
 }

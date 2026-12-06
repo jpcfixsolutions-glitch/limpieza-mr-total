@@ -1,3 +1,5 @@
+import {Input, Form} from './FormControls.jsx';
+import {ModalShell} from './ModalShell.jsx';
 import { useState, useEffect } from "react";
 import { UserPlus, Edit2, Trash2, Shield, User, X } from "lucide-react";
 import { toast } from "sonner";
@@ -113,29 +115,29 @@ export function UsuariosView() {
       </div>
 
       {userModal.isOpen && userModal.item && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-background rounded-2xl w-full max-w-md border border-surface shadow-2xl">
+        <ModalShell onClose={() => setUserModal({ isOpen: false, item: null, isNew: false })} className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <Form onSubmit={e => { e.preventDefault(); return (handleSaveUser)(); }} className="bg-background rounded-2xl w-full max-w-md border border-surface shadow-2xl">
             <div className="p-6 border-b border-surface flex items-center justify-between">
               <h2 className="text-primary font-bold text-2xl flex items-center gap-2">
                 <User size={24} className="text-foreground" />
                 {userModal.isNew ? "Nuevo Usuario" : "Editar Usuario"}
               </h2>
-              <button onClick={() => setUserModal({ isOpen: false, item: null, isNew: false })} className="text-foreground/60 hover:text-foreground transition-colors"><X size={24} /></button>
+              <button type="button" onClick={() => setUserModal({ isOpen: false, item: null, isNew: false })} className="text-foreground/60 hover:text-foreground transition-colors"><X size={24} /></button>
             </div>
             <div className="p-6 space-y-4">
               <div>
                 <label className="text-foreground/80 font-bold text-sm block mb-2">Nombre Completo</label>
-                <input aria-label="Nombre Completo" type="text" value={userModal.item.name} onChange={(e) => setUserModal((prev) => ({ ...prev, item: { ...prev.item, name: e.target.value } }))} className="w-full bg-surface text-foreground placeholder-foreground/50 rounded-xl px-4 py-3 border border-surface focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none font-bold shadow-sm transition-colors" placeholder="Ej. Juan Pérez" />
+                <Input aria-label="Nombre Completo" type="text" value={userModal.item.name} onChange={(e) => setUserModal((prev) => ({ ...prev, item: { ...prev.item, name: e.target.value } }))} className="w-full bg-surface text-foreground placeholder-foreground/50 rounded-xl px-4 py-3 border border-surface focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none font-bold shadow-sm transition-colors" placeholder="Ej. Juan Pérez" />
               </div>
               {userModal.isNew && (
                 <div>
                   <label className="text-foreground/80 font-bold text-sm block mb-2">Email</label>
-                  <input aria-label="Email" type="email" value={userModal.item.email} onChange={(e) => setUserModal((prev) => ({ ...prev, item: { ...prev.item, email: e.target.value } }))} className="w-full bg-surface text-foreground placeholder-foreground/50 rounded-xl px-4 py-3 border border-surface focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none font-bold shadow-sm transition-colors" placeholder="usuario" />
+                  <Input aria-label="Email" type="email" value={userModal.item.email} onChange={(e) => setUserModal((prev) => ({ ...prev, item: { ...prev.item, email: e.target.value } }))} className="w-full bg-surface text-foreground placeholder-foreground/50 rounded-xl px-4 py-3 border border-surface focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none font-bold shadow-sm transition-colors" placeholder="usuario" />
                 </div>
               )}
               <div>
                 <label className="text-foreground/80 font-bold text-sm block mb-2">{userModal.isNew ? "Contraseña" : "Nueva contraseña (opcional)"}</label>
-                <input aria-label="Contraseña" type="password" value={userModal.item.password} onChange={(e) => setUserModal((prev) => ({ ...prev, item: { ...prev.item, password: e.target.value } }))} className="w-full bg-surface text-foreground placeholder-foreground/50 rounded-xl px-4 py-3 border border-surface focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none font-bold shadow-sm transition-colors" placeholder={userModal.isNew ? "Contraseña" : "Dejar vacío para no cambiar"} />
+                <Input aria-label="Contraseña" type="password" value={userModal.item.password} onChange={(e) => setUserModal((prev) => ({ ...prev, item: { ...prev.item, password: e.target.value } }))} className="w-full bg-surface text-foreground placeholder-foreground/50 rounded-xl px-4 py-3 border border-surface focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none font-bold shadow-sm transition-colors" placeholder={userModal.isNew ? "Contraseña" : "Dejar vacío para no cambiar"} />
               </div>
               <div>
                 <label className="text-foreground/80 font-bold text-sm block mb-2">Rol</label>
@@ -147,11 +149,11 @@ export function UsuariosView() {
               </div>
             </div>
             <div className="p-6 border-t border-surface flex gap-4">
-              <button onClick={() => setUserModal({ isOpen: false, item: null, isNew: false })} className="flex-1 bg-surface hover:bg-surface text-foreground font-bold py-4 rounded-xl transition-all shadow-sm">Cancelar</button>
-              <button onClick={handleSaveUser} disabled={submitting} className="flex-1 bg-secondary hover:brightness-125 disabled:bg-surface disabled:text-foreground/50 disabled:cursor-not-allowed text-foreground font-bold py-4 rounded-xl transition-all shadow-md">{submitting ? "Guardando..." : "Guardar"}</button>
+              <button type="button" onClick={() => setUserModal({ isOpen: false, item: null, isNew: false })} className="flex-1 bg-surface hover:bg-surface text-foreground font-bold py-4 rounded-xl transition-all shadow-sm">Cancelar</button>
+              <button type="submit"  disabled={submitting} className="flex-1 bg-secondary hover:brightness-125 disabled:bg-surface disabled:text-foreground/50 disabled:cursor-not-allowed text-foreground font-bold py-4 rounded-xl transition-all shadow-md">{submitting ? "Guardando..." : "Guardar"}</button>
             </div>
-          </div>
-        </div>
+          </Form>
+        </ModalShell>
       )}
     </div>
   );

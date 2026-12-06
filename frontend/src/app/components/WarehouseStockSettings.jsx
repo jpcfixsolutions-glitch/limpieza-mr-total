@@ -1,3 +1,4 @@
+import {Input, Form} from './FormControls.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { Package, Tags, Pencil, Trash2, RotateCcw } from 'lucide-react';
 import api from '../../services/api.js';
@@ -43,10 +44,10 @@ export function WarehouseStockSettings() {
       {data[key].some(r=>!r.active) && <details className="text-sm"><summary className="cursor-pointer font-bold text-foreground/60">Opciones eliminadas</summary><div className="mt-3 space-y-2">{data[key].filter(r=>!r.active).map(record=><div key={record.id} className="flex justify-between items-center gap-3 rounded-xl border border-foreground/10 p-3"><span>{record.name}</span><button type="button" className={button} aria-label={`Reactivar ${record.name}`} onClick={()=>open(type,record,'restore')}><RotateCcw size={16} className="inline mr-2"/>Reactivar</button></div>)}</div></details>}
     </SettingsSectionCard>)}</div>}
     {modal && <WarehouseModal title={`${modal.action==='remove'?'Eliminar':modal.action==='restore'?'Reactivar':modal.record?'Editar':'Agregar'} ${modal.type==='category'?'categoría':'tipo de envase'}`} busy={busy} onClose={()=>setModal(null)}>
-      <form className="space-y-5" onSubmit={save}><fieldset disabled={busy}>
-        {modal.action==='remove'?<p>Se quitará <strong>{modal.record.name}</strong> de los desplegables nuevos. Los productos, los envases y las cantidades existentes se conservan. Podés reactivarla desde Configuración.</p>:<label className="block text-sm font-bold">Nombre<input autoFocus required maxLength={100} className={field} value={name} onChange={e=>setName(e.target.value)}/></label>}
+      <Form destructive={modal.action==="remove"} className="space-y-5" onSubmit={save}><fieldset disabled={busy}>
+        {modal.action==='remove'?<p>Se quitará <strong>{modal.record.name}</strong> de los desplegables nuevos. Los productos, los envases y las cantidades existentes se conservan. Podés reactivarla desde Configuración.</p>:<label className="block text-sm font-bold">Nombre<Input autoFocus required maxLength={100} className={field} value={name} onChange={e=>setName(e.target.value)}/></label>}
       </fieldset>{saveError && <p role="alert" className="text-red-700">{saveError}</p>}
-      <div className="flex justify-end gap-2"><button type="button" disabled={busy} className={button} onClick={()=>setModal(null)}>Cancelar</button><button disabled={busy} className={`${button} bg-primary text-white`}>{busy?'Guardando…':modal.action==='remove'?'Eliminar opción':'Guardar'}</button></div></form>
+      <div className="flex justify-end gap-2"><button type="button" disabled={busy} className={button} onClick={()=>setModal(null)}>Cancelar</button><button type="submit" disabled={busy} className={`${button} bg-primary text-white`}>{busy?'Guardando…':modal.action==='remove'?'Eliminar opción':'Guardar'}</button></div></Form>
     </WarehouseModal>}
   </section>;
 }

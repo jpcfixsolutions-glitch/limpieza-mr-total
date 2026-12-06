@@ -1,0 +1,302 @@
+{
+  "generatedAt": "2026-12-05T22:02:44.520Z",
+  "environment": "copia privada local de respaldo",
+  "productionImported": 0,
+  "identified": 54,
+  "importedInCopy": 33,
+  "skipped": [
+    {
+      "key": "jpcfix-fotos-envasados-20261204:p1-01",
+      "name": "LAVANDINA x 1 lt.",
+      "matches": [],
+      "legacyMatches": [
+        {
+          "name": "L1 LAVANDINA TOTAL CLASICA X 1 LT",
+          "code": "7797395000403",
+          "kind": "traditional"
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "key": "jpcfix-fotos-envasados-20261204:p1-02",
+      "name": "LAVANDINA x 2 LTS.",
+      "matches": [],
+      "legacyMatches": [
+        {
+          "name": "L2 LAVANDINA TOTAL CLASICA X 2 LT",
+          "code": "7797395000502",
+          "kind": "traditional"
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "key": "jpcfix-fotos-envasados-20261204:p1-03",
+      "name": "LAVANDINA x 5 lts.",
+      "matches": [],
+      "legacyMatches": [
+        {
+          "name": "L5 LAVANDINA TOTAL CLASICA X 5 LT",
+          "code": "7797999000663",
+          "kind": "traditional"
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "key": "jpcfix-fotos-envasados-20261204:p1-08",
+      "name": "DESODORANTE LAVANDA x 900 ml.",
+      "matches": [],
+      "legacyMatches": [
+        {
+          "name": "DESODORANTE TOTAL X 900 CM.",
+          "code": "7797410001255",
+          "kind": "traditional"
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "key": "jpcfix-fotos-envasados-20261204:p1-15",
+      "name": "DESODORANTE LAVANDA x 5 LTS.",
+      "matches": [],
+      "legacyMatches": [
+        {
+          "name": "LYSOFORM DESODORANTE X 5 LT",
+          "code": "7797999000564",
+          "kind": "traditional"
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "key": "jpcfix-fotos-envasados-20261204:p1-34",
+      "name": "LÍQUIDO PARA LAMPAZOS SILICONADO x 900 ml.",
+      "matches": [],
+      "legacyMatches": [
+        {
+          "name": "LÍQUIDO PARA LAMPAZO TOTAL X 900 ML",
+          "code": "7797420001016",
+          "kind": "traditional"
+        }
+      ],
+      "warnings": [
+        "La fotografía escribe SILICANADO en el encabezado y SILICONADO en la fila."
+      ]
+    },
+    {
+      "key": "jpcfix-fotos-envasados-20261204:p2-01",
+      "name": "INSECTICIDA (K-OTRINA) x 900 ml. (CUCARACHA)",
+      "matches": [],
+      "legacyMatches": [
+        {
+          "name": "MATA ALACRÁN TOTAL X900 ML.",
+          "code": "7797395000304",
+          "kind": "traditional"
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "key": "jpcfix-fotos-envasados-20261204:p2-02",
+      "name": "INSECTICIDA (K-OTRINA) x 5 lts. (CUCARACHA)",
+      "matches": [],
+      "legacyMatches": [
+        {
+          "name": "MATA CUCARACHA TOTAL X 5 LT",
+          "code": "7797395000311",
+          "kind": "traditional"
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "key": "jpcfix-fotos-envasados-20261204:p2-03",
+      "name": "INSECTICIDA (K-OTRINA) x 900 ml. (ALACRÁN)",
+      "matches": [],
+      "legacyMatches": [
+        {
+          "name": "MATA ALACRAN TOTAL x 900 ML",
+          "code": "7797999000632",
+          "kind": "traditional"
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "key": "jpcfix-fotos-envasados-20261204:p2-04",
+      "name": "INSECTICIDA (K-OTRINA) x 5 lts. (ALACRÁN)",
+      "matches": [],
+      "legacyMatches": [
+        {
+          "name": "MATA ALACRÁN TOTAL X 5 LT",
+          "code": "7797999000656",
+          "kind": "traditional"
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "key": "jpcfix-fotos-envasados-20261204:p2-05",
+      "name": "INSECTICIDA (K-OTRINA) BASE CUCARACHA",
+      "matches": [],
+      "legacyMatches": [],
+      "warnings": [
+        "Encabezado: BASE 1/2 EN 5 LTS. Capacidad interpretada como 0,5 L; confirmar antes de importar. No se configura dilución ni rendimiento.",
+        "Código faltante"
+      ]
+    },
+    {
+      "key": "jpcfix-fotos-envasados-20261204:p2-06",
+      "name": "INSECTICIDA (K-OTRINA) BASE ALACRÁN",
+      "matches": [],
+      "legacyMatches": [],
+      "warnings": [
+        "Encabezado: BASE 1/2 EN 5 LTS. Capacidad interpretada como 0,5 L; confirmar antes de importar. No se configura dilución ni rendimiento.",
+        "Código faltante"
+      ]
+    },
+    {
+      "key": "jpcfix-fotos-envasados-20261204:p2-07",
+      "name": "FLIT x 500 ML.",
+      "matches": [],
+      "legacyMatches": [
+        {
+          "name": "FLIT TOTAL",
+          "code": "7797392706087",
+          "kind": "traditional"
+        },
+        {
+          "id": 20,
+          "name": "FLIT",
+          "code": null,
+          "kind": "liquid"
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "key": "jpcfix-fotos-envasados-20261204:p2-13",
+      "name": "SILICONA AL SOLVENTE (Premium) x 250 ml.",
+      "matches": [],
+      "legacyMatches": [
+        {
+          "name": "SILICONA TOTAL X250 ML.",
+          "code": "7794866002539",
+          "kind": "traditional"
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "key": "jpcfix-fotos-envasados-20261204:p2-14",
+      "name": "BANDA NEGRA (Revividor de Caucho) x 250 ml.",
+      "matches": [],
+      "legacyMatches": [
+        {
+          "name": "BANDA NEGRA TOTAL X 250 CM",
+          "code": "7794866002522",
+          "kind": "traditional"
+        },
+        {
+          "id": 43,
+          "name": "BANDA NEGRA",
+          "code": null,
+          "kind": "liquid"
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "key": "jpcfix-fotos-envasados-20261204:p2-15",
+      "name": "SHAMPOO PARA AUTO SILICONADO x 1 lt.",
+      "matches": [],
+      "legacyMatches": [
+        {
+          "name": "SHAMPOO PARA AUTOS TOTAL X1 LT.",
+          "code": "7794866002515",
+          "kind": "traditional"
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "key": "jpcfix-fotos-envasados-20261204:p2-16",
+      "name": "CLORO PILETA AL 100% x 5 lt.",
+      "matches": [],
+      "legacyMatches": [
+        {
+          "name": "CL10 CLORO TOTAL X 10 LT",
+          "code": "7797391105195",
+          "kind": "traditional"
+        }
+      ],
+      "warnings": [
+        "Código repetido: 7797391105195"
+      ]
+    },
+    {
+      "key": "jpcfix-fotos-envasados-20261204:p2-17",
+      "name": "CLORO PILETA AL 100% x 10 lt.",
+      "matches": [],
+      "legacyMatches": [
+        {
+          "name": "CL10 CLORO TOTAL X 10 LT",
+          "code": "7797391105195",
+          "kind": "traditional"
+        }
+      ],
+      "warnings": [
+        "Código repetido: 7797391105195"
+      ]
+    },
+    {
+      "key": "jpcfix-fotos-envasados-20261204:p2-18",
+      "name": "PRECIPITANTE x 1 lt.",
+      "matches": [],
+      "legacyMatches": [
+        {
+          "name": "PR1 PRECIPITANTE X 1LT.",
+          "code": "7797392058216",
+          "kind": "traditional"
+        },
+        {
+          "id": 62,
+          "name": "Precipitante",
+          "code": null,
+          "kind": "liquid"
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "key": "jpcfix-fotos-envasados-20261204:p2-19",
+      "name": "ALGUICIDA x 1 lt.",
+      "matches": [],
+      "legacyMatches": [
+        {
+          "name": "AL1 ALGUICIDA X 1 LT",
+          "code": "7797392409148",
+          "kind": "traditional"
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "key": "jpcfix-fotos-envasados-20261204:p2-20",
+      "name": "REGULADOR DE PH x 1 lt.",
+      "matches": [],
+      "legacyMatches": [
+        {
+          "name": "REGULADOR DE PH / ACIDO X 1 LT.",
+          "code": "7797392008549",
+          "kind": "traditional"
+        }
+      ],
+      "warnings": []
+    }
+  ],
+  "historicalTablesUnchanged": 55,
+  "retryImported": 0
+}

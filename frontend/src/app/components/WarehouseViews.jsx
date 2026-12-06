@@ -1,3 +1,5 @@
+import {Input, Form} from './FormControls.jsx';
+import { CustomerEditModal } from './CustomerEditModal.jsx';
 import { WarehouseAccountPaymentModal } from "./WarehousePaymentEditor.jsx";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -29,57 +31,7 @@ const input = "bg-background border border-foreground/15 rounded-xl px-3 py-2 ou
 const button = "bg-primary text-white font-bold rounded-xl px-4 py-2 disabled:opacity-50";
 
 
-export function WarehouseHomeView({ user }) {
-  const welcome = useWarehouseWelcome(user);
-  const { data, loading, error, refresh } = useWarehouseOperations();
-  const summary = data?.counts;
-
-  const metrics = [
-    { key: "pending", title: "Pedidos pendientes", icon: PackageOpen, empty: "Sin pedidos pendientes", description: "En preparación o pendientes de producción." },
-    { key: "inDelivery", title: "Pedidos en reparto", icon: Truck, empty: "Sin pedidos en reparto", description: "Listos o en envío, pendientes de entrega." },
-    { key: "soldToday", title: "Pedidos vendidos hoy", icon: PackageCheck, empty: "Sin entregas completadas hoy", description: "Entregados hoy en horario de Argentina." },
-  ];
-
-  return (
-    <Page title={<span className="block text-2xl sm:text-3xl [overflow-wrap:anywhere]">{welcome.title}</span>}
-      subtitle={<time dateTime={welcome.dateTime} className="text-sm sm:text-base">
-        {welcome.dateText}
-      </time>} actions={
-      <button type="button" onClick={refresh} disabled={loading}
-        className="flex items-center gap-2 text-sm font-bold rounded-xl border border-foreground/15 bg-surface px-4 py-2 hover:bg-background disabled:opacity-50">
-        <RefreshCw size={16} aria-hidden="true" className={loading ? "animate-spin motion-reduce:animate-none" : ""} />
-        {loading ? "Actualizando…" : "Actualizar"}
-      </button>
-    }>
-      {error && <div role="alert" className="mb-4 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm text-primary">
-        {error} Volvé a intentar con Actualizar.
-      </div>}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" aria-live="polite" aria-busy={loading}>
-        {metrics.map(({ key, title, icon: Icon, empty, description }) => (
-          <section key={key} aria-labelledby={`warehouse-${key}`} className={`${card} min-w-0 flex flex-col`}>
-            <div className="flex items-start justify-between gap-3">
-              <h2 id={`warehouse-${key}`} className="text-sm font-bold text-foreground/70 pt-2">{title}</h2>
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <Icon size={22} aria-hidden="true" />
-              </span>
-            </div>
-            {loading && !data ? <div className="mt-4">
-              <span className="block h-10 w-20 rounded-lg bg-foreground/10 animate-pulse motion-reduce:animate-none" aria-hidden="true" />
-              <p className="mt-2 text-sm text-foreground/60">Cargando pedidos…</p>
-            </div> : error ? <>
-              <p className="mt-4 text-4xl font-black" aria-label="Sin datos">—</p>
-              <p className="mt-2 text-sm text-foreground/60">No se pudo obtener el contador.</p>
-            </> : <>
-              <p className="mt-4 text-4xl font-black tabular-nums break-all">{summary[key].toLocaleString("es-AR")}</p>
-              <p className="mt-2 text-sm text-foreground/60">{summary[key] === 0 ? empty : description}</p>
-            </>}
-          </section>
-        ))}
-      </div>
-      <WarehouseProductionCard production={data?.production} loading={loading} error={error} />
-    </Page>
-  );
-}
+export {WarehouseOperationalHome as WarehouseHomeView} from './WarehouseOperationalHome.jsx';
 
 function StatusButton({ onClick, children }) {
   return <button onClick={onClick} className="text-xs font-black px-3 py-1.5 rounded-lg bg-primary/10 hover:bg-primary/20">{children}</button>;
@@ -111,8 +63,8 @@ function LineItemsEditor({ kind, products, items, onChange }) {
             <option value="">Producto {index + 1}</option>
             {products.filter((product) => kind === "purchase" || product.isAvailable).map((product) => <option key={product.id} value={product.id}>{product.name}{kind === "order" ? ` · stock ${product.stock}` : ""}</option>)}
           </select>
-          <input required min="1" type="number" className={input} value={item.quantity} onChange={(event) => update(item.key, { quantity: event.target.value })} aria-label={`Cantidad del ítem ${index + 1}`} placeholder="Cantidad" />
-          <input required min="0" step="0.01" type="number" className={input} value={item[valueField]} onChange={(event) => update(item.key, { [valueField]: event.target.value })} aria-label={`${valueLabel} del ítem ${index + 1}`} placeholder={valueLabel} />
+          <Input required min="1" type="number" className={input} value={item.quantity} onChange={(event) => update(item.key, { quantity: event.target.value })} aria-label={`Cantidad del ítem ${index + 1}`} placeholder="Cantidad" />
+          <Input required min="0" step="0.01" type="number" className={input} value={item[valueField]} onChange={(event) => update(item.key, { [valueField]: event.target.value })} aria-label={`${valueLabel} del ítem ${index + 1}`} placeholder={valueLabel} />
           <button type="button" disabled={items.length === 1} onClick={() => onChange(items.filter((row) => row.key !== item.key))} className="text-sm font-bold text-red-600 disabled:opacity-30 px-2">Quitar</button>
         </div>
       ))}
@@ -137,17 +89,15 @@ export function WarehousePurchasesView() {
   useEffect(() => { load().catch(() => toast.error("No se pudieron cargar las compras.")); }, [load]);
   const create = async (event) => { event.preventDefault(); try { await api.post("/warehouse/purchases", { supplier: form.supplier, observations: form.observations, idempotencyKey: crypto.randomUUID(), items: form.items.map((item) => ({ productId: Number(item.productId), quantity: Number(item.quantity), unitCost: Number(item.unitCost) })) }); toast.success("Compra guardada como borrador."); setForm({ supplier: "", observations: "", items: [newLine("purchase")] }); await load(); } catch (e) { toast.error(e.response?.data?.message || "No se pudo guardar la compra."); } };
   const status = async (id, next) => { try { await api.patch(`/warehouse/purchases/${id}/status`, { status: next }); await load(); } catch (e) { toast.error(e.response?.data?.message || "No se pudo cambiar el estado."); } };
-  return <Page title="Compras" subtitle="El stock aumenta sólo cuando la compra se marca como recibida."><form onSubmit={create} className={`${card} grid md:grid-cols-2 gap-3 mb-6`}><input required className={input} value={form.supplier} onChange={(e) => setForm({ ...form, supplier: e.target.value })} placeholder="Proveedor" /><input className={input} value={form.observations} onChange={(e) => setForm({ ...form, observations: e.target.value })} placeholder="Observaciones" /><LineItemsEditor kind="purchase" products={products} items={form.items} onChange={(items) => setForm({ ...form, items })} /><button className={`${button} md:col-start-2 md:justify-self-end`}>Crear borrador con {form.items.length} ítem{form.items.length === 1 ? "" : "s"}</button></form><div className="space-y-3">{purchases.map((purchase) => <div key={purchase.id} className={`${card} flex justify-between gap-4`}><div><p className="font-black">Compra #{purchase.id} · {purchase.supplier}</p><p className="text-sm text-foreground/60"><ItemsSummary items={purchase.items} /> · {money(purchase.total)}</p><span className="text-xs uppercase font-black">{purchase.status}</span></div><div className="space-x-2">{purchase.status === "draft" && <StatusButton onClick={() => status(purchase.id, "received")}>Recibir</StatusButton>}{purchase.status !== "cancelled" && <StatusButton onClick={() => status(purchase.id, "cancelled")}>Cancelar</StatusButton>}</div></div>)}</div></Page>;
+  return <Page title="Compras" subtitle="El stock aumenta sólo cuando la compra se marca como recibida."><Form initialZero={true} onSubmit={create} className={`${card} grid md:grid-cols-2 gap-3 mb-6`}><Input required className={input} value={form.supplier} onChange={(e) => setForm({ ...form, supplier: e.target.value })} placeholder="Proveedor" /><Input className={input} value={form.observations} onChange={(e) => setForm({ ...form, observations: e.target.value })} placeholder="Observaciones" /><LineItemsEditor kind="purchase" products={products} items={form.items} onChange={(items) => setForm({ ...form, items })} /><button type="submit" className={`${button} md:col-start-2 md:justify-self-end`}>Crear borrador con {form.items.length} ítem{form.items.length === 1 ? "" : "s"}</button></Form><div className="space-y-3">{purchases.map((purchase) => <div key={purchase.id} className={`${card} flex justify-between gap-4`}><div><p className="font-black">Compra #{purchase.id} · {purchase.supplier}</p><p className="text-sm text-foreground/60"><ItemsSummary items={purchase.items} /> · {money(purchase.total)}</p><span className="text-xs uppercase font-black">{purchase.status}</span></div><div className="space-x-2">{purchase.status === "draft" && <StatusButton onClick={() => status(purchase.id, "received")}>Recibir</StatusButton>}{purchase.status !== "cancelled" && <StatusButton onClick={() => status(purchase.id, "cancelled")}>Cancelar</StatusButton>}</div></div>)}</div></Page>;
 }
 
 export function WarehouseCustomersView() {
-  const [paying,setPaying]=useState(null);
-  const [customers, setCustomers] = useState([]); const [form, setForm] = useState({ name: "", document: "", phone: "" });
-  const load = useCallback(() => api.get("/customers").then((r) => setCustomers(r.data)), []);
-  useEffect(() => { load().catch(() => toast.error("No se pudieron cargar los clientes.")); }, [load]);
-  const create = async (e) => { e.preventDefault(); try { await api.post("/customers", form); setForm({ name: "", document: "", phone: "" }); await load(); } catch (err) { toast.error(err.response?.data?.message || "No se pudo crear el cliente."); } };
-  const pay = customer => setPaying(customer);
-  return <Page title="Clientes y cuentas corrientes" subtitle="Cartera mayorista separada; el Local figura con vínculo interno estable."><form onSubmit={create} className={`${card} grid md:grid-cols-4 gap-3 mb-6`}><input required className={input} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Nombre" /><input required className={input} value={form.document} onChange={(e) => setForm({ ...form, document: e.target.value })} placeholder="Documento" /><input className={input} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="Teléfono" /><button className={button}>Agregar cliente</button></form><div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">{customers.map((c) => <div key={c.id} className={card}><p className="font-black">{c.name} {c.lastName} {c.isInternal && <span className="text-xs text-primary">INTERNO</span>}</p><p className="text-sm text-foreground/60">{c.document?.startsWith("WH-CONTACT-") ? c.phone : c.document}</p><p className="text-xl font-black mt-4">Deuda: {money(c.debt)}</p>{c.debt > 0 && <button onClick={() => pay(c)} className={`${button} mt-3`}>Registrar cobro</button>}</div>)}</div>{paying&&<WarehouseAccountPaymentModal customer={paying} onClose={()=>setPaying(null)} onSaved={()=>{setPaying(null);toast.success("Cobro registrado.");load().catch(()=>toast.error("No se pudieron actualizar los clientes."));}}/>}</Page>;
+ const [paying,setPaying]=useState(null),[editing,setEditing]=useState(null),[customers,setCustomers]=useState([]),[general,setGeneral]=useState(true),[busy,setBusy]=useState(false),[form,setForm]=useState({name:'',phone:'',address:''});
+ const load=useCallback(async()=>{const [accounts,operations]=await Promise.all([api.get('/customers'),api.get('/warehouse/operations')]);const contacts=new Map(operations.data.customers.map(c=>[c.id,c]));setCustomers(accounts.data.map(c=>({...c,...contacts.get(c.id)})));},[]);
+ useEffect(()=>{load().catch(()=>toast.error('No se pudieron cargar los clientes.'));},[load]);
+ const create=async e=>{e.preventDefault();if(busy)return;setBusy(true);try{await api.post(general?'/warehouse/customers':'/customers',general?form:{name:form.name,phone:form.phone});setForm({name:'',phone:'',address:''});await load();}catch(e){toast.error(e.response?.data?.message||'No se pudo guardar.');}finally{setBusy(false);}};
+ return <Page title="Clientes y cuentas corrientes" subtitle="Clientes del Galpón y alta rápida de cuentas corrientes."><div className="flex gap-2 mb-4"><button className={button} onClick={()=>setGeneral(true)}>Cliente general</button><button className={button} onClick={()=>setGeneral(false)}>Alta de cuenta corriente</button></div><Form initialZero={true} onSubmit={create} className={card+' grid md:grid-cols-4 gap-3 mb-6'}><Input aria-label="Nombre completo" required className={input} value={form.name} onChange={e=>setForm({...form,name:e.target.value})} placeholder="Nombre completo"/><Input aria-label="Teléfono" type="tel" required={general} className={input} value={form.phone} onChange={e=>setForm({...form,phone:e.target.value})} placeholder={general?'Teléfono':'Teléfono (opcional)'}/>{general&&<Input aria-label="Dirección" required className={input} value={form.address} onChange={e=>setForm({...form,address:e.target.value})} placeholder="Dirección"/>}<button type="submit" disabled={busy} className={button}>Agregar cliente</button></Form><div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">{customers.map(c=><div key={c.id} className={card}><p className="font-black">{c.name} {c.lastName} {c.isInternal&&'· INTERNO'}</p><p>{c.phone} · {c.address}</p><p className="font-black mt-3">Deuda: {money(c.debt)}</p><div className="flex flex-wrap gap-2 mt-3"><button className={button} onClick={()=>setEditing({customer:c,general:false})}>Editar cuenta</button><button className={button} onClick={()=>setEditing({customer:c,general:true})}>Editar contacto</button>{c.debt>0&&<button className={button} onClick={()=>setPaying(c)}>Registrar cobro</button>}</div></div>)}</div>{editing&&<CustomerEditModal customer={editing.customer} generalWarehouse={editing.general} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);load().catch(()=>toast.error('No se pudo actualizar.'));}}/>}{paying&&<WarehouseAccountPaymentModal customer={paying} onClose={()=>setPaying(null)} onSaved={()=>{setPaying(null);load().catch(()=>toast.error('No se pudo actualizar.'));}}/>}</Page>;
 }
 
 export function WarehouseMovementsView() {

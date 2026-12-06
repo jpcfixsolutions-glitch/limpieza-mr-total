@@ -1,3 +1,5 @@
+import {Input, Form} from './FormControls.jsx';
+import {ModalShell} from './ModalShell.jsx';
 import { useState, useEffect } from "react";
 import { Lock, X, CheckCircle2, TrendingUp, AlertTriangle, Banknote, Calculator, FileText } from "lucide-react";
 
@@ -73,7 +75,7 @@ export function ClosureModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4 overflow-y-auto">
+    <ModalShell onClose={onClose} className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4 overflow-y-auto">
       <div className="bg-background rounded-2xl w-full max-w-2xl border border-foreground/15 shadow-2xl overflow-hidden my-8">
         {/* Modal Header */}
         <div className="p-6 border-b border-foreground/15 flex items-center justify-between bg-surface/50">
@@ -91,7 +93,7 @@ export function ClosureModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-6">
+        <Form initialZero={true} onSubmit={handleSubmit} className="p-6 space-y-6">
           {/* Tarjetas Informativas de Arqueo */}
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             <div className="bg-surface p-3.5 rounded-xl border border-foreground/15">
@@ -189,7 +191,7 @@ export function ClosureModal({
               </label>
               <div className="relative">
                 <Banknote size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-foreground/40" />
-                <input
+                <Input
                   type="number"
                   step="0.01"
                   min="0"
@@ -207,7 +209,7 @@ export function ClosureModal({
               <label className="text-foreground font-bold text-sm block mb-1.5">
                 Fondo para la próxima apertura
               </label>
-              <input
+              <Input
                 type="number"
                 step="0.01"
                 min="0"
@@ -253,8 +255,8 @@ export function ClosureModal({
               {submitting ? "Guardando Cierre..." : "Confirmar Cierre"}
             </button>
           </div>
-        </form>
+        </Form>
       </div>
-    </div>
+    </ModalShell>
   );
 }

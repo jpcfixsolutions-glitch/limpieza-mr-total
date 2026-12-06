@@ -1,4 +1,5 @@
 import "dotenv/config";
+import marioRoutes from './routes/mario.routes.js';
 import express from "express";
 import cors from "cors";
 import { initializeDatabase } from "./db/databaseLifecycle.js";
@@ -71,6 +72,7 @@ app.use(express.json());
 
 // ─── Rutas ────────────────────────────────────────────────────────────────────
 
+app.use("/api/mario", marioRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/products", productRoutes);

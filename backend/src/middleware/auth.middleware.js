@@ -9,13 +9,13 @@ const JWT_SECRET = process.env.JWT_SECRET || "yofre-secret-key";
 // requerían una sesión (catálogo, estadísticas, movimientos, etc.).
 function employeeOperationAllowed(req) {
   const path = `${req.baseUrl || ""}${req.path || ""}`.replace(/^\/api(?=\/)/, "").replace(/\/+$/, "");
-  if (req.method === "GET") return ["/warehouse/operations", "/warehouse/orders", "/warehouse/liquids", "/warehouse/stock-options", "/warehouse/legacy-stock"].includes(path);
-  if (req.method === "POST") return ["/warehouse/orders", "/warehouse/customers", "/warehouse/production-preview"].includes(path);
-  if (req.method === "PUT") return /^\/warehouse\/liquids\/[1-9]\d*$/.test(path);
+  if (req.method === "GET") return ["/warehouse/overview", "/warehouse/production/tasks", "/warehouse/operations", "/warehouse/orders", "/warehouse/liquids", "/warehouse/stock-options", "/warehouse/legacy-stock", "/warehouse/catalog", "/warehouse/catalog/operations"].includes(path) || /^\/warehouse\/production\/tasks\/[1-9]\d*\/history$/.test(path) || /^\/warehouse\/catalog\/remits\/[1-9]\d*$/.test(path);
+  if (req.method === "POST") return ["/warehouse/customers", "/warehouse/production-preview", "/warehouse/catalog/operations"].includes(path) || /^\/warehouse\/production\/tasks\/[1-9]\d*\/actions$/.test(path) || /^\/warehouse\/catalog\/orders\/[1-9]\d*\/remits$/.test(path);
+  if (req.method === "PUT") return /^\/warehouse\/liquids\/[1-9]\d*$/.test(path) || /^\/warehouse\/orders\/[1-9]\d*$/.test(path);
   if (req.method !== "PATCH") return false;
   return /^\/warehouse\/orders\/[1-9]\d*\/status$/.test(path)
-    || /^\/warehouse\/orders\/[1-9]\d*\/items\/[1-9]\d*\/status$/.test(path)
-    || /^\/warehouse\/stock\/[1-9]\d*$/.test(path);
+    || /^\/warehouse\/stock\/[1-9]\d*$/.test(path)
+    || /^\/warehouse\/orders\/[1-9]\d*\/items\/[1-9]\d*\/status$/.test(path);
 }
 
 export async function authenticate(req, res, next) {

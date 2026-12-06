@@ -1,0 +1,14 @@
+import {SubscriptionService} from '../services/subscription.service.js';
+import {Router} from 'express';
+import {WarehouseProductionTasks,warehouseOverview} from '../services/warehouseProductionTasks.js';
+import {requireRole} from '../middleware/role.middleware.js';
+import {sendControllerError} from '../controllers/controllerError.js';
+const router=Router(),admin=requireRole('admin');
+const action=fn=>async(req,res)=>{try{res.set('Cache-Control','no-store').json(await fn(req));}catch(e){sendControllerError(res,e);}};
+router.get('/overview',action(async r=>{const data=await warehouseOverview(r.businessUnit);if(r.user.role==='EMPLEADO_GALPON'){const {isExpired,isWarningPhase,daysRemaining}=await SubscriptionService.getStatus();return {...data,access:{isExpired,isWarningPhase,daysRemaining}};}return data;}));
+router.get('/production/tasks',action(r=>WarehouseProductionTasks.list(r.businessUnit,r.query)));
+router.post('/production/tasks',admin,action(r=>WarehouseProductionTasks.saveManual(r.businessUnit,r.body,r.user.id)));
+router.put('/production/tasks/:id',admin,action(r=>WarehouseProductionTasks.saveManual(r.businessUnit,r.body,r.user.id,r.params.id)));
+router.post('/production/tasks/:id/actions',action(r=>WarehouseProductionTasks.action(r.businessUnit,r.params.id,r.body,r.user.id,r.user.role==='EMPLEADO_GALPON')));
+router.get('/production/tasks/:id/history',action(r=>WarehouseProductionTasks.history(r.businessUnit,r.params.id)));
+export default router;

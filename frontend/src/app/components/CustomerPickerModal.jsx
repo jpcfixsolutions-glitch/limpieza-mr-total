@@ -1,3 +1,6 @@
+import {useKeyboardSuggestions} from '../hooks/useKeyboardSuggestions.js';
+import {Input, Form} from './FormControls.jsx';
+import {ModalShell} from './ModalShell.jsx';
 import { useEffect, useMemo, useState } from "react";
 import { X, Search, UserPlus, IdCard, Users } from "lucide-react";
 import { toast } from "sonner";
@@ -40,6 +43,7 @@ export function CustomerPickerModal({ initialDocument = "", onClose, onSelect })
     );
   }, [customers, listSearch]);
 
+  const navigation=useKeyboardSuggestions(filteredCustomers,listSearch,onSelect);
   const handleSearch = async () => {
     if (!documentValue || searching) return;
     setSearching(true);
@@ -61,8 +65,8 @@ export function CustomerPickerModal({ initialDocument = "", onClose, onSelect })
 
   const handleCreate = async () => {
     if (creating) return;
-    if (!form.name.trim() || !form.lastName.trim()) {
-      toast.error("Nombre y apellido son requeridos");
+    if (!form.name.trim()) {
+      toast.error("El nombre es requerido");
       return;
     }
     setCreating(true);
@@ -88,13 +92,13 @@ export function CustomerPickerModal({ initialDocument = "", onClose, onSelect })
   };
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[70] p-4">
-      <div className="bg-background rounded-2xl w-full max-w-2xl max-h-[92vh] border border-surface shadow-2xl flex flex-col">
+    <ModalShell onClose={onClose} className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[70] p-4">
+      <Form onSubmit={e=>{e.preventDefault();if(notFound||!documentValue)return handleCreate();if(found)onSelect(found);}} className="bg-background rounded-2xl w-full max-w-2xl max-h-[92vh] border border-surface shadow-2xl flex flex-col">
         <div className="p-6 border-b border-surface flex items-center justify-between">
           <h2 className="text-primary font-bold text-xl flex items-center gap-2">
             <IdCard size={22} /> Cliente de la cuenta
           </h2>
-          <button onClick={onClose} className="text-foreground/60 hover:text-foreground transition-colors">
+          <button type="button" onClick={onClose} className="text-foreground/60 hover:text-foreground transition-colors">
             <X size={22} />
           </button>
         </div>
@@ -110,9 +114,11 @@ export function CustomerPickerModal({ initialDocument = "", onClose, onSelect })
 
             <div className="relative">
               <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-foreground/45" />
-              <input
+              <Input
                 type="text"
                 value={listSearch}
+                role="combobox" aria-expanded={navigation.open} aria-controls="customer-suggestions" aria-activedescendant={navigation.index>=0?`customer-option-${navigation.index}`:undefined}
+                onKeyDown={e=>{if(navigation.onKeyDown(e))return;if(e.key==="Enter"){e.preventDefault();if(filteredCustomers.length===1)onSelect(filteredCustomers[0]);}}}
                 onChange={(e) => setListSearch(e.target.value)}
                 autoFocus
                 placeholder="Buscar por nombre o DNI"
@@ -131,15 +137,15 @@ export function CustomerPickerModal({ initialDocument = "", onClose, onSelect })
               )}
             </div>
 
-            <div className="max-h-56 overflow-y-auto rounded-xl border border-foreground/15 divide-y divide-foreground/10 bg-surface/40">
+            <div id="customer-suggestions" role="listbox" hidden={!navigation.open} className="max-h-56 overflow-y-auto rounded-xl border border-foreground/15 divide-y divide-foreground/10 bg-surface/40">
               {loadingCustomers ? (
                 <p className="p-5 text-center text-foreground/60 font-medium text-sm">Cargando cuentas...</p>
               ) : filteredCustomers.length === 0 ? (
                 <p className="p-5 text-center text-foreground/60 font-medium text-sm">No se encontraron cuentas.</p>
-              ) : filteredCustomers.map((customer) => (
+              ) : filteredCustomers.map((customer,index) => (
                 <button
                   type="button"
-                  key={customer.id}
+                  key={customer.id} id={`customer-option-${index}`} role="option" aria-selected={navigation.index===index} data-active={navigation.index===index||undefined}
                   onClick={() => onSelect(customer)}
                   className="w-full px-4 py-3 text-left hover:bg-primary/10 transition-colors flex items-center justify-between gap-4"
                 >
@@ -165,20 +171,20 @@ export function CustomerPickerModal({ initialDocument = "", onClose, onSelect })
           </div>
 
           <div>
-            <label className="text-foreground/80 font-bold text-sm block mb-2">DNI / Documento</label>
+            <label className="text-foreground/80 font-bold text-sm block mb-2">DNI / Documento (opcional)</label>
             <div className="flex gap-2">
               <div className="relative flex-1">
-                <input
+                <Input
                   type="text"
                   value={documentInput}
                   onChange={(e) => { setDocumentInput(e.target.value); resetSearch(); }}
-                  onKeyDown={(e) => e.key === "Enter" && handleSearch()}
+                  onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();return handleSearch();}}}
                   placeholder="Ej. 30123456"
                   className="w-full bg-surface text-foreground placeholder-foreground/50 font-bold rounded-xl pl-4 pr-11 py-3 border border-foreground/15 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none shadow-sm transition-all"
                 />
                 {documentInput && <button type="button" onClick={() => { setDocumentInput(""); resetSearch(); }} className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-foreground/45 hover:text-foreground rounded-full" title="Limpiar búsqueda" aria-label="Limpiar búsqueda"><X size={18} /></button>}
               </div>
-              <button
+              <button type="button"
                 onClick={handleSearch}
                 disabled={!documentValue || searching}
                 className="bg-secondary hover:brightness-125 disabled:bg-surface disabled:text-foreground/40 text-foreground font-bold px-4 rounded-xl transition-all shadow-sm flex items-center gap-2"
@@ -200,7 +206,7 @@ export function CustomerPickerModal({ initialDocument = "", onClose, onSelect })
             </div>
           )}
 
-          {notFound && (
+          {(notFound || !documentValue) && (
             <div className="space-y-4">
               <div className="bg-primary/10 border border-primary/40 rounded-xl p-3 flex items-start gap-2">
                 <UserPlus size={18} className="text-secondary shrink-0 mt-0.5" />
@@ -210,7 +216,7 @@ export function CustomerPickerModal({ initialDocument = "", onClose, onSelect })
               </div>
               <div>
                 <label className="text-foreground/80 font-bold text-sm block mb-2">Nombre</label>
-                <input
+                <Input
                   type="text"
                   value={form.name}
                   onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
@@ -220,7 +226,7 @@ export function CustomerPickerModal({ initialDocument = "", onClose, onSelect })
               </div>
               <div>
                 <label className="text-foreground/80 font-bold text-sm block mb-2">Apellido</label>
-                <input
+                <Input
                   type="text"
                   value={form.lastName}
                   onChange={(e) => setForm((prev) => ({ ...prev, lastName: e.target.value }))}
@@ -230,7 +236,7 @@ export function CustomerPickerModal({ initialDocument = "", onClose, onSelect })
               </div>
               <div>
                 <label className="text-foreground/80 font-bold text-sm block mb-2">Teléfono (opcional)</label>
-                <input
+                <Input
                   type="text"
                   value={form.phone}
                   onChange={(e) => setForm((prev) => ({ ...prev, phone: e.target.value }))}
@@ -243,20 +249,20 @@ export function CustomerPickerModal({ initialDocument = "", onClose, onSelect })
         </div>
 
         <div className="p-6 border-t border-surface flex gap-4">
-          <button onClick={onClose} className="flex-1 bg-surface hover:bg-primary/10 text-foreground font-bold py-3 rounded-xl transition-all shadow-sm">
+          <button type="button" onClick={onClose} className="flex-1 bg-surface hover:bg-primary/10 text-foreground font-bold py-3 rounded-xl transition-all shadow-sm">
             Cancelar
           </button>
-          {notFound ? (
-            <button
-              onClick={handleCreate}
+          {(notFound || !documentValue) ? (
+            <button type="submit"
+
               disabled={creating}
               className="flex-1 bg-secondary hover:brightness-125 disabled:bg-surface disabled:text-foreground/50 text-foreground font-bold py-3 rounded-xl transition-all shadow-md"
             >
               {creating ? "Creando..." : "Crear y usar"}
             </button>
           ) : (
-            <button
-              onClick={() => onSelect(found)}
+            <button type="submit"
+
               disabled={!found}
               className="flex-1 bg-secondary hover:brightness-125 disabled:bg-surface disabled:text-foreground/50 text-foreground font-bold py-3 rounded-xl transition-all shadow-md"
             >
@@ -264,7 +270,7 @@ export function CustomerPickerModal({ initialDocument = "", onClose, onSelect })
             </button>
           )}
         </div>
-      </div>
-    </div>
+      </Form>
+    </ModalShell>
   );
 }

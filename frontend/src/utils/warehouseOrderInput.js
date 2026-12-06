@@ -1,6 +1,6 @@
 export function warehouseOrderItems(items,isEmployee) {
-  return items.map(item=>({productId:String(item.productId).startsWith('liquid:')?item.productId:Number(item.productId),quantity:Number(item.quantity),
-    ...(isEmployee?{}:{unitPrice:item.unitPrice})}));
+  return items.map(item=>({productId:/^(liquid|presentation):/.test(String(item.productId))?item.productId:Number(item.productId),quantity:Number(item.quantity),
+    ...(isEmployee?{}:{unitPrice:item.unitPrice,...(item.priceLevel?{priceLevel:item.priceLevel}:{})})}));
 }
 
 export function warehouseOrderInput({customerId,items,observations,chargeToAccount,idempotencyKey},isEmployee) {

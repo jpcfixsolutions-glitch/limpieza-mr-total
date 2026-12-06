@@ -1,3 +1,4 @@
+import {Input, Form} from './FormControls.jsx';
 import { useState } from "react";
 import { Lock, User } from "lucide-react";
 import { toast } from "sonner";
@@ -38,12 +39,12 @@ export function LoginView({ onLogin }) {
           <p className="text-primary font-medium mt-2">Iniciar Sesión</p>
         </div>
 
-        <form onSubmit={handleLogin} className="space-y-6">
+        <Form onSubmit={handleLogin} className="space-y-6">
           <div>
             <label className="text-foreground/80 font-bold text-sm mb-2 block">Usuario</label>
             <div className="relative">
               <User className="absolute left-4 top-1/2 -translate-y-1/2 text-foreground/60" size={20} />
-              <input
+              <Input
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
@@ -59,7 +60,7 @@ export function LoginView({ onLogin }) {
             <label className="text-foreground/80 font-bold text-sm mb-2 block">Contraseña</label>
             <div className="relative">
               <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-foreground/60" size={20} />
-              <input
+              <Input
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -77,7 +78,7 @@ export function LoginView({ onLogin }) {
           >
             {loading ? "Ingresando..." : "Ingresar"}
           </button>
-        </form>
+        </Form>
 
         <div className="mt-8 pt-6 border-t border-foreground/15">
           <p className="text-foreground/60 font-medium text-sm text-center mb-4">Acceso rápido:</p>

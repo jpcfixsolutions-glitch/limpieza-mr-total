@@ -9,6 +9,7 @@ const operativo = requireRole("admin", "cajero");
 
 router.get("/", authenticate, operativo, CustomerController.list);
 router.post("/", authenticate, operativo, CustomerController.create);
+router.put("/:id", authenticate, operativo, CustomerController.update);
 // Rutas específicas antes de "/:id" para que no las capture el parámetro
 router.get("/payments/register/:registerId", authenticate, operativo, CustomerController.getPaymentsByRegister);
 router.get("/movements", authenticate, operativo, CustomerController.listMovements);

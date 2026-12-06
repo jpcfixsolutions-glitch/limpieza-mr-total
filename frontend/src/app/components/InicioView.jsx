@@ -1,3 +1,5 @@
+import {Input, Form} from './FormControls.jsx';
+import {ModalShell} from './ModalShell.jsx';
 import { LocalExpensesPanel } from './LocalExpensesPanel.jsx';
 import { cashExpensesForRegister, sumExpenses } from '../../utils/localExpenses.js';
 import { useState, useEffect } from "react";
@@ -61,9 +63,9 @@ export function InicioView({ isCajaOpen, onOpenCaja, onCloseCaja, transactions, 
       api.get("/stats/activity-log"),
       api.get("/products")
     ])
-      .then(([rExp, rLog, rProd]) => { 
-        if (rExp.status === "fulfilled") setExpenses(rExp.value.data); 
-        if (rLog.status === "fulfilled") setSystemLog(rLog.value.data); 
+      .then(([rExp, rLog, rProd]) => {
+        if (rExp.status === "fulfilled") setExpenses(rExp.value.data);
+        if (rLog.status === "fulfilled") setSystemLog(rLog.value.data);
         if (rProd.status === "fulfilled") setProducts(rProd.value.data.sort((a, b) => (a.name || "").localeCompare(b.name || "")));
       })
       .finally(() => setLoading(false));
@@ -391,18 +393,18 @@ export function InicioView({ isCajaOpen, onOpenCaja, onCloseCaja, transactions, 
       />
 
       {showWithdrawModal && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+        <ModalShell onClose={() => { setShowWithdrawModal(false); setSearchWithdraw(""); setWithdrawQty(""); setWithdrawDestination(""); }} className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-background rounded-2xl w-full max-w-md border border-surface shadow-2xl">
             <div className="p-6 border-b border-surface flex items-center justify-between">
               <h2 className="text-primary font-bold text-2xl flex items-center gap-2"><PackageMinus size={24} className="text-primary" /> Retirar Uso Interno</h2>
               <button onClick={() => { setShowWithdrawModal(false); setSearchWithdraw(""); setWithdrawQty(""); setWithdrawDestination(""); }} className="text-foreground/60 hover:text-foreground transition-colors"><X size={24} /></button>
             </div>
-            <form onSubmit={handleWithdraw} className="p-6 space-y-4">
+            <Form onSubmit={handleWithdraw} className="p-6 space-y-4">
               <p className="text-foreground/80 font-medium text-sm mb-4">Seleccioná el producto, la cantidad y el destino del consumo. Se descuenta en unidades del stock y queda registrado en el historial.</p>
               <div>
                 <label className="text-foreground/80 font-bold text-sm block mb-2">Producto</label>
                 <div className="relative mb-3">
-                  <input
+                  <Input
                     type="text"
                     placeholder="Buscar por nombre..."
                     value={searchWithdraw}
@@ -427,7 +429,7 @@ export function InicioView({ isCajaOpen, onOpenCaja, onCloseCaja, transactions, 
               </div>
               <div>
                 <label className="text-foreground/80 font-bold text-sm block mb-2">Cantidad a retirar (unidades)</label>
-                <input
+                <Input
                   type="number"
                   min="1"
                   step="1"
@@ -445,7 +447,7 @@ export function InicioView({ isCajaOpen, onOpenCaja, onCloseCaja, transactions, 
                     ["consumo_casa", "Consumo de casa"],
                   ].map(([value, label]) => (
                     <label key={value} className={`flex items-center gap-3 rounded-xl border p-3 cursor-pointer transition-colors ${withdrawDestination === value ? "border-primary bg-primary/10" : "border-foreground/15 bg-surface hover:border-primary/50"}`}>
-                      <input
+                      <Input
                         type="radio"
                         name="withdrawDestination"
                         value={value}
@@ -463,9 +465,9 @@ export function InicioView({ isCajaOpen, onOpenCaja, onCloseCaja, transactions, 
                 <button type="button" onClick={() => { setShowWithdrawModal(false); setSearchWithdraw(""); setWithdrawQty(""); setWithdrawDestination(""); }} className="flex-1 bg-surface hover:bg-surface text-foreground font-bold py-4 rounded-xl transition-all shadow-sm">Cancelar</button>
                 <button type="submit" disabled={submittingWithdraw || !withdrawProductId || !Number.isInteger(Number(withdrawQty)) || Number(withdrawQty) <= 0 || !withdrawDestination} className="flex-1 bg-secondary hover:brightness-125 disabled:bg-surface disabled:text-foreground/50 text-foreground font-bold py-4 rounded-xl transition-all shadow-md">{submittingWithdraw ? "Retirando..." : "Confirmar Retiro"}</button>
               </div>
-            </form>
+            </Form>
           </div>
-        </div>
+        </ModalShell>
       )}
 
       {printTransaction && (
