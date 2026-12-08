@@ -72,6 +72,7 @@ before(async () => {
   await client.batch(functionalUpdateMigration.statements,'write');
   const {warehouseCatalogMigration}=await import('../db/warehouseCatalogMigration.js');
   await client.batch(warehouseCatalogMigration.statements,'write');
+  await client.batch((await import('../db/warehouseStockEditorMigration.js')).warehouseStockEditorMigration.statements,'write');
   await client.batch((await import('../db/warehouseProductionTasksMigration.js')).warehouseProductionTasksMigration.statements,'write');
   const {warehouseStockOptionsMigration}=await import('../db/warehouseStockOptionsMigration.js');
   await client.batch(warehouseStockOptionsMigration.statements,'write');

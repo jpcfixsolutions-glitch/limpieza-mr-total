@@ -1,5 +1,5 @@
 import {Input, Form} from './FormControls.jsx';
-import {WarehouseContainerSettings} from './WarehouseContainerSettings.jsx';
+import {WarehouseStockSettings} from './WarehouseStockSettings.jsx';
 import { CreditCard, ReceiptText } from 'lucide-react';
 import { SettingsSectionCard, SettingsItemCard, SettingsEmptyState } from './WarehouseSettingsCards.jsx';
 import { useCallback, useEffect, useState } from 'react';
@@ -41,7 +41,7 @@ export function WarehouseSettingsView() {
         {data?.expenses.map(e=><SettingsItemCard key={e.id} name={e.name} value={warehouseMoney(e.amount_cents)} valueLabel={e.frequency==='week'?'Semanal':'Mensual'} active={!!e.active} onEdit={()=>open('expense',e)} onToggle={()=>open('expense',e,true)}/>)}
         {data&&!data.expenses.length&&<SettingsEmptyState icon={ReceiptText} title="Sin gastos fijos" description="Agregá un gasto con el botón +."/>}
       </SettingsSectionCard>
-      <div className="xl:col-span-2"><WarehouseContainerSettings/></div>
+      <div className="xl:col-span-2"><WarehouseStockSettings categoriesOnly/></div>
     </div>
     {modal&&<WarehouseModal title={modal.toggle?`${form.active?'Desactivar':'Activar'} ${form.name}`:modal.entity==='expense'?(modal.record?'Editar gasto fijo':'Agregar gasto fijo'):(modal.record?'Editar método de pago':'Agregar método de pago')} busy={busy} onClose={()=>setModal(null)}><Form destructive={modal.toggle&&!form.active} initialZero={!modal.record} className="space-y-4" onSubmit={save}>
       {modal.toggle?<p>{form.active?'Se impedirán nuevas operaciones con esta configuración.':'Se habilitarán nuevas operaciones con esta configuración.'} Los movimientos anteriores se conservan.</p>:<>

@@ -15,6 +15,8 @@ router.post('/operations',action(r=>{
  return service.operate(r.businessUnit,r.body,r.user.id,r.user.role==='EMPLEADO_GALPON');
 }));
 router.post('/cost-preview',admin,action(r=>service.costPreview(r.businessUnit,r.body)));
+router.post('/pack-types',admin,action(r=>service.savePackType(r.businessUnit,r.body,r.user.id)));
+router.put('/pack-types/:id',admin,action(r=>service.savePackType(r.businessUnit,r.body,r.user.id,r.params.id)));
 router.post('/impact/:entity(base|supply)/:id',admin,action(r=>service.preview(r.businessUnit,r.params.entity,r.params.id,r.body)));
 router.post('/prices/apply',admin,action(r=>service.applyPrices(r.businessUnit,r.body,r.user.id)));
 router.post('/quote',admin,action(r=>service.quote(r.businessUnit,r.body)));
@@ -26,6 +28,7 @@ router.post('/import/apply',admin,action(r=>WarehouseCatalogImport.apply(r.busin
 router.get('/:entity(base|supply|presentation)/:id/history',admin,action(r=>service.history(r.businessUnit,r.params.entity,r.params.id)));
 router.post('/:entity(base|supply|presentation)',admin,action(r=>service.save(r.businessUnit,r.params.entity,r.body,r.user.id)));
 router.put('/:entity(base|supply|presentation)/:id',admin,action(r=>service.save(r.businessUnit,r.params.entity,r.body,r.user.id,r.params.id)));
+router.delete('/containers/:id',admin,action(r=>service.archiveContainer(r.businessUnit,r.params.id,r.body?.expectedVersion,r.user.id)));
 router.post('/orders/:id/remits',action(r=>runWarehouseTransaction(tx=>WarehouseRemitService.issue(r.businessUnit,r.params.id,r.user.id,r.user.role==='EMPLEADO_GALPON',tx))));
 router.get('/remits/:id',action(r=>WarehouseRemitService.get(r.businessUnit,r.params.id,r.user.role==='EMPLEADO_GALPON')));
 export default router;

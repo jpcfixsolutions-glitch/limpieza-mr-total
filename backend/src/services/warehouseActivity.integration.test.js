@@ -37,6 +37,7 @@ before(async () => {
   await client.execute('ALTER TABLE warehouse_order_items ADD COLUMN liquid_product_id INTEGER');
   const {warehouseCatalogMigration}=await import('../db/warehouseCatalogMigration.js');
   await client.batch(warehouseCatalogMigration.statements,'write');
+  await client.batch((await import('../db/warehouseStockEditorMigration.js')).warehouseStockEditorMigration.statements,'write');
   await client.batch((await import('../db/warehouseProductionTasksMigration.js')).warehouseProductionTasksMigration.statements,'write');
   const { warehouseFinanceMigration } = await import("../db/warehouseFinanceMigration.js");
   await client.batch(warehouseFinanceMigration.statements, "write");

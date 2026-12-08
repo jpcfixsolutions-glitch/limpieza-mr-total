@@ -4,7 +4,7 @@ const normalize=value=>normalizeProductSearch(String(value||'').replace(/(\p{L})
 export function matchesWarehouseCatalog(product,query){
  const term=normalize(query);if(!term)return true;
  const code=term.replace(/\s/g,'');
- if([product.code,product.barcode].some(value=>value&&normalize(value).replace(/\s/g,'').includes(code)))return true;
+ if([product.code,product.barcode,...(product.codeAliases||[])].some(value=>value&&normalize(value).replace(/\s/g,'').includes(code)))return true;
  let presentation='';
  if(product.unit==='L'&&product.volume!=null&&!product.capacityPending){
   const liters=Number(product.volume),ml=Math.round(liters*1000);

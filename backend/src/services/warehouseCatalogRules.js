@@ -1,7 +1,7 @@
 export const catalogFail = (message, status = 400) => { throw { status, message }; };
 export function integer(value, label = 'Cantidad', min = 0) {
   const n = Number(value);
-  if (!['string','number'].includes(typeof value) || value === '' || !Number.isSafeInteger(n) || n < min) catalogFail(`${label}: indicá un entero desde ${min}.`);
+  if (!['string','number'].includes(typeof value) || typeof value==='string'&&!/^-?\d+$/.test(value.trim()) || !Number.isSafeInteger(n) || n < min) catalogFail(`${label}: indicá un entero desde ${min}.`);
   return n;
 }
 export function moneyCents(value, nullable = true) {
@@ -50,7 +50,7 @@ export function normalizeCosts(raw = {}) {
 }
 export function compositionCost(p, base, supplies) {
   const config = typeof p.cost_config === 'string' ? JSON.parse(p.cost_config) : p.cost_config;
-  const byId = new Map(supplies.map(s => [s.id,s]));
+  const byId = supplies instanceof Map ? supplies : new Map(supplies.map(s => [s.id,s]));
   const components = {}, pending = [];
   for (const name of ['raw','container','label','wrap','labor']) {
     const c = config[name] || {}, source = c.supplyId ? byId.get(c.supplyId) : null;
@@ -75,6 +75,16 @@ export function suggestedCents(costCents,targetBps) {
   const raw=roundRatio(costCents,10000+targetBps,10000);
   const result=Math.ceil(raw/1000)*1000;if(!Number.isSafeInteger(result))catalogFail('El precio excede el límite permitido.');return result;
 }
+export function editorPrice(price, costCents, marginBps) {
+  if (marginBps == null || costCents == null || costCents === 0) return price;
+  return roundRatio(costCents, 10000 + integer(marginBps, 'Rentabilidad', -9999), 10000);
+}
+
+export const presentationCategory=(p,base)=>p.category_override??base.category;
+export const presentationCode=p=>p.barcode||p.code||'';
+export const presentationAliases=p=>[...new Set([p.code,...JSON.parse(p.barcode_aliases||'[]')].filter(code=>code&&code!==p.barcode))];
+
+export const activePriceRules=levels=>levels.filter(level=>level.active!==false).sort((a,b)=>b.minUnits-a.minUnits);
 export function normalizeLevels(rows, packUnits) {
   if (!Array.isArray(rows) || rows.length>100) catalogFail('Niveles de precio inválidos.');
   const seen=new Set(),names=new Set();
@@ -88,15 +98,15 @@ export function normalizeLevels(rows, packUnits) {
     if(seen.has(minUnits)) catalogFail('Hay niveles superpuestos con la misma cantidad mínima.');
     seen.add(minUnits);
     const priceCents=integer(row.priceCents,'Precio del nivel',1);
-    return {name,kind,minQuantity,minUnits,priceCents,targetBps:integer(row.targetBps??0,'Rentabilidad objetivo'),active:row.active!==false};
+    return {name,kind,minQuantity,minUnits,priceCents,targetBps:integer(row.targetBps??0,'Rentabilidad',-10000),active:row.active!==false};
   });
 }
 export function quotePresentation(p, quantity, selected = 'auto') {
   integer(quantity,'Unidades',1);
-  const levels=JSON.parse(p.price_levels||'[]').filter(l=>l.active&&l.minUnits<=quantity).sort((a,b)=>b.minUnits-a.minUnits);
-  const level=selected==='retail'?null:selected==='auto'?levels[0]:levels.find(l=>l.name===selected);
+  const levels=activePriceRules(JSON.parse(p.price_levels||'[]')).filter(l=>l.minUnits<=quantity);
+  const level=selected==='retail'?null:selected==='auto'?levels[0]:levels.find(l=>l.name===(selected?.name??selected));
   if(!['auto','retail'].includes(selected)&&!level) catalogFail('El nivel no corresponde a esta cantidad.');
-  if(p.retail_cents==null && (!level||level.kind==='packs'&&quantity%p.pack_units)) catalogFail('Precio pendiente de configuración. No se permite una venta gratuita.');
+  if(!(p.retail_cents>0) && (!level||level.kind==='packs'&&quantity%p.pack_units)) catalogFail('Configurá el precio de venta por unidad para cotizar las unidades sueltas.');
   const totalCents=!level?safeProduct(p.retail_cents,quantity):level.kind==='units'?safeProduct(level.priceCents,quantity):safeProduct(Math.floor(quantity/p.pack_units),level.priceCents)+safeProduct(quantity%p.pack_units,p.retail_cents||0);
   if(!Number.isSafeInteger(totalCents)||totalCents<=0) catalogFail('Precio pendiente o fuera de rango.');
   return {totalCents,unitPrice:totalCents/100/quantity,level:level?.name||'Minorista'};

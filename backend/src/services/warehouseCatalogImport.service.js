@@ -4,7 +4,7 @@ import { db } from '../db/client.js';
 import { cordobaNow } from '../db/timeUtils.js';
 import { runWarehouseTransaction } from './warehouseTransaction.js';
 import { catalogRows, assertCatalogUnit } from './warehouseCatalog.service.js';
-import { catalogFail as fail, integer, stockQuantity, moneyCents } from './warehouseCatalogRules.js';
+import { catalogFail as fail, integer, stockQuantity, moneyCents, presentationAliases } from './warehouseCatalogRules.js';
 
 async function plan(unit,data,tx=db) {
  assertCatalogUnit(unit);
@@ -24,7 +24,7 @@ async function plan(unit,data,tx=db) {
   if(!retail)warnings.push('Precio unitario pendiente');
   if(packPrice!==null&&retail!==null&&packPrice!==retail*pack)warnings.push('Precio por pack distinto de unidades × precio unitario');
   const previous=imports.find(i=>i.source_key===key);
-  const matches=current.presentations.filter(p=>[code,barcode].filter(Boolean).some(c=>c===p.code||c===p.barcode)||p.name.trim().toLowerCase()===String(row.name).trim().toLowerCase());
+  const matches=current.presentations.filter(p=>[code,barcode].filter(Boolean).some(c=>c===p.barcode||presentationAliases(p).includes(c))||p.name.trim().toLowerCase()===String(row.name).trim().toLowerCase());
   const legacyMatches=[...legacy.map(p=>({...p,kind:'traditional'})),...legacyLiquids.map(p=>({...p,kind:'liquid'}))].filter(p=>((code||barcode)&&[code,barcode].filter(Boolean).includes(p.code))||p.name.trim().toLowerCase()===String(row.name).trim().toLowerCase()||p.name.trim().toLowerCase()===String(row.baseName).trim().toLowerCase());
   const changed=previous&&previous.source_json!==JSON.stringify(row);
   const status=previous?changed?'source-conflict':'imported':matches.length||legacyMatches.length||row.reviewRequired?'review':'new';

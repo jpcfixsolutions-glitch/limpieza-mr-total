@@ -7,7 +7,7 @@ import { SettingsSectionCard, SettingsEmptyState } from './WarehouseSettingsCard
 
 const field = 'mt-2 w-full rounded-xl border-2 border-slate-300 bg-white px-3 py-3 text-slate-900 shadow-sm outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10 disabled:opacity-50';
 const button = 'rounded-xl border border-foreground/20 px-4 py-2.5 text-sm font-bold disabled:opacity-50';
-export function WarehouseStockSettings() {
+export function WarehouseStockSettings({categoriesOnly=false}) {
   const [data,setData] = useState(null), [error,setError] = useState(''), [modal,setModal] = useState(null);
   const [name,setName] = useState(''), [busy,setBusy] = useState(false), [saveError,setSaveError] = useState('');
   const load = useCallback(async()=>{
@@ -29,13 +29,13 @@ export function WarehouseStockSettings() {
     finally { setBusy(false); }
   };
   return <section className="space-y-4" aria-label="Configuración de stock del Galpón">
-    <div><h2 className="text-xl font-black">Catálogos de stock</h2><p className="text-sm text-foreground/60 mt-1">Definí las opciones de los desplegables de productos y envases del Galpón.</p></div>
+    {!categoriesOnly&&<div><h2 className="text-xl font-black">Catálogos de stock</h2><p className="text-sm text-foreground/60 mt-1">Definí las opciones de los desplegables de productos y envases del Galpón.</p></div>}
     {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">{error}<button type="button" className={`${button} ml-2`} onClick={load}>Reintentar</button></div>}
-    {!data && !error && <p role="status">Cargando categorías y tipos de envase…</p>}
-    {data && <div className="grid lg:grid-cols-2 gap-5">{[
+    {!data && !error && <p role="status">Cargando categorías…</p>}
+    {data && <div className={categoriesOnly?'':'grid lg:grid-cols-2 gap-5'}>{[
       {type:'category',key:'categories',title:'Categorías de productos',singular:'categoría',icon:Tags},
       {type:'container-type',key:'containerTypes',title:'Tipos de envase',singular:'tipo de envase',icon:Package},
-    ].map(({type,key,title,singular,icon:Icon})=><SettingsSectionCard key={type} id={`stock-${type}`} icon={Icon} title={title}
+    ].filter(({type})=>!categoriesOnly||type==='category').map(({type,key,title,singular,icon:Icon})=><SettingsSectionCard key={type} id={`stock-${type}`} icon={Icon} title={title}
       description={type==='category'?'Clasificá los productos del inventario del Galpón.':'Tachos, tarros, bidones y otros recipientes.'}
       addLabel={`Agregar ${singular}`} onAdd={()=>open(type)}
       footer={<>Editar o eliminar una opción modifica el desplegable. Los productos ya registrados conservan sus datos hasta que los edites.{type==='container-type' && <p className="mt-2">Granel está siempre disponible como modalidad sin envase.</p>}</>}>

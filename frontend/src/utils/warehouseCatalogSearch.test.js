@@ -20,3 +20,10 @@ test('respeta el orden fotográfico al limpiar la búsqueda y permite otras cate
  assert.deepEqual(visibleWarehouseCatalog(data,'  ','Envasados').map(p=>p.id),[2,1]);
  assert.deepEqual(visibleWarehouseCatalog(data,'','Otra').map(p=>p.id),[3]);
 });
+test('los alias preservan ceros iniciales y las coincidencias múltiples de escaneo',()=>{
+ const data={presentations:[
+  {id:7,name:'Primero',active:true,barcode:'0002',codeAliases:['0001']},
+  {id:8,name:'Segundo',active:true,barcode:'0001'},
+ ]};
+ assert.deepEqual(visibleWarehouseCatalog(data,'0001').map(p=>p.id),[7,8]);
+});

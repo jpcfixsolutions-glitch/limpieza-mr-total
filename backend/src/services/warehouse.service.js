@@ -1,7 +1,7 @@
 import {syncForPresentations,WarehouseProductionTasks,assertOrderPhysicalAllocation} from './warehouseProductionTasks.js';
 import {archivedWarehouseProducts} from './warehouseCatalogArchive.js';
 import { WarehouseCatalogService, catalogRows } from './warehouseCatalog.service.js';
-import { compositionCost, quotePresentation, integer } from './warehouseCatalogRules.js';
+import { compositionCost, quotePresentation, integer, presentationCategory, presentationCode } from './warehouseCatalogRules.js';
 import { activityPeriod } from './accountingPeriod.js';
 import { mutateWarehouseOrder } from './warehouseOrderLifecycle.js';
 import { liquidInventory, milliliters } from './warehouseLiquids.service.js';
@@ -91,7 +91,7 @@ export async function snapshotItems(tx, unitId, rawItems, kind, useCatalogPrices
       positiveInteger(quantity);
       const quote=quotePresentation(p,quantity,item.priceLevel||'auto'),cost=compositionCost(p,base,commercial.supplies);
       return {productId:null,presentationId:p.id,productName:p.name,quantity,unitPrice:quote.unitPrice,unitCost:cost.unitCents===null?0:cost.unitCents/100,total:quote.totalCents/100,costPending:cost.unitCents===null?1:0,priceLevel:quote.level,
-        snapshotPriceRule:JSON.stringify({retail_cents:p.retail_cents,pack_units:p.pack_units,price_levels:p.price_levels}),snapshotCode:p.code||p.barcode||'',snapshotPresentation:(p.quantity_per_unit/(base.unit==='L'?1000:1))+' '+base.unit,snapshotPackUnits:p.pack_units,snapshotVolumeQty:p.quantity_per_unit,snapshotBaseUnit:base.unit,snapshotCategory:base.category};
+        snapshotPriceRule:JSON.stringify({retail_cents:p.retail_cents,pack_units:p.pack_units,price_levels:p.price_levels}),snapshotCode:presentationCode(p),snapshotPresentation:(p.quantity_per_unit/(base.unit==='L'?1000:1))+' '+base.unit,snapshotPackUnits:p.pack_units,snapshotVolumeQty:p.quantity_per_unit,snapshotBaseUnit:base.unit,snapshotCategory:presentationCategory(p,base)};
     }
     if (typeof item.productId === "string") {
       if (kind !== "order") throw { status: 400, message: "Registrá el ingreso de líquidos desde Distribución del stock." };
@@ -160,7 +160,7 @@ export const WarehouseService = {
       const archivedLegacy=await archivedWarehouseProducts(tx,unit.id);for(const product of legacyInventory)if(archivedLegacy.has(product.id))product.isAvailable=false;
       const commercial=await WarehouseCatalogService.list(unit,tx,{includeBalances:includeProduction});
       const activeItems=orders.filter(o=>!o.deliveredAt&&o.status!=='cancelled').flatMap(o=>o.items),activeProducts=new Set(activeItems.map(i=>i.productId));
-      const inventory = [...legacyInventory.filter(p=>p.isAvailable||activeProducts.has(p.id)).map(p=>({...p,operationalOnly:!p.isAvailable})), ...(await liquidInventory(tx,null)).filter(p=>p.isAvailable||activeProducts.has(p.id)).map(p=>({...p,operationalOnly:!p.isAvailable})),...commercial.presentations.filter(p=>p.active||activeProducts.has('presentation:'+p.id)).map(p=>({id:'presentation:'+p.id,presentationId:p.id,name:p.name,codbarra:p.code||p.barcode,barcode:p.barcode,category:p.category,stock:p.stock_units,price:p.retail_cents===null?null:p.retail_cents/100,isAvailable:!!p.active,operationalOnly:!p.active,unit:'u.',unitsPerPack:p.pack_units,volume:p.volume,baseId:p.base_id,version:p.version,priceLevels:p.price_levels}))];
+      const inventory = [...legacyInventory.filter(p=>p.isAvailable||activeProducts.has(p.id)).map(p=>({...p,operationalOnly:!p.isAvailable})), ...(await liquidInventory(tx,null)).filter(p=>p.isAvailable||activeProducts.has(p.id)).map(p=>({...p,operationalOnly:!p.isAvailable})),...commercial.presentations.filter(p=>p.active||activeProducts.has('presentation:'+p.id)).map(p=>({id:'presentation:'+p.id,presentationId:p.id,name:p.name,codbarra:presentationCode(p),barcode:p.barcode,codeAliases:p.codeAliases,category:p.category,stock:p.stock_units,price:p.retail_cents===null?null:p.retail_cents/100,isAvailable:!!p.active,operationalOnly:!p.active,unit:'u.',unitsPerPack:p.pack_units,packTypeName:p.packTypeName,volume:p.volume,baseId:p.base_id,version:p.version,priceLevels:p.quantityPrices}))];
       const customerList = await tx.select({
         id: customers.id, name: customers.name, lastName: customers.lastName, phone: customers.phone,
         address: warehouseCustomerDetails.address,

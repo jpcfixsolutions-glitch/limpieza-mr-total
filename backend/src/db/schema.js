@@ -5,6 +5,7 @@ import {
   sqliteTable,
   text,
   uniqueIndex,
+  unique,
   index,
 } from "drizzle-orm/sqlite-core";
 
@@ -597,7 +598,11 @@ export const warehouseBases=sqliteTable('warehouse_bases',{
 export const warehouseSupplies=sqliteTable('warehouse_supplies',{
  id:integer('id').primaryKey({autoIncrement:true}),name:text('name').notNull(),kind:text('kind').notNull(),capacityMl:integer('capacity_ml').notNull().default(0),model:text('model').notNull().default(''),costCents:integer('cost_cents'),trackStock:integer('track_stock').notNull().default(0),stockUnits:integer('stock_units').notNull().default(0),active:integer('active').notNull().default(1),version:integer('version').notNull().default(0),updatedAt:text('updated_at').notNull(),
 });
+export const warehouseCatalogPackTypes=sqliteTable('warehouse_catalog_pack_types',{
+ id:integer('id').primaryKey({autoIncrement:true}),businessUnitId:integer('business_unit_id').notNull().references(()=>businessUnits.id),name:text('name').notNull(),nameKey:text('name_key').notNull(),active:integer('active').notNull().default(1),version:integer('version').notNull().default(0),
+},t=>[unique().on(t.businessUnitId,t.nameKey)]);
 export const warehousePresentations=sqliteTable('warehouse_presentations',{
+ packTypeId:integer('pack_type_id').references(()=>warehouseCatalogPackTypes.id),categoryOverride:text('category_override'),barcodeAliases:text('barcode_aliases').notNull().default('[]'),createKey:text('create_key'),
  id:integer('id').primaryKey({autoIncrement:true}),baseId:integer('base_id').notNull().references(()=>warehouseBases.id),name:text('name').notNull(),code:text('code').notNull().default(''),barcode:text('barcode'),quantityPerUnit:integer('quantity_per_unit').notNull(),packUnits:integer('pack_units').notNull(),stockUnits:integer('stock_units').notNull().default(0),minUnits:integer('min_units').notNull().default(0),costConfig:text('cost_config').notNull().default('{}'),retailCents:integer('retail_cents'),targetBps:integer('target_bps').notNull().default(0),priceLevels:text('price_levels').notNull().default('[]'),referenceJson:text('reference_json'),active:integer('active').notNull().default(1),version:integer('version').notNull().default(0),createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull(),
 },t=>[index('warehouse_presentations_base').on(t.baseId),index('warehouse_presentations_code').on(t.code),index('warehouse_presentations_barcode').on(t.barcode)]);
 export const warehouseCatalogOperations=sqliteTable('warehouse_catalog_operations',{

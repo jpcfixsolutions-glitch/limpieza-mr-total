@@ -71,6 +71,7 @@ before(async () => {
   await client.batch(functionalUpdateMigration.statements,'write');
   const {warehouseCatalogMigration}=await import('../db/warehouseCatalogMigration.js');
   await client.batch(warehouseCatalogMigration.statements,'write');
+  await client.batch((await import('../db/warehouseStockEditorMigration.js')).warehouseStockEditorMigration.statements,'write');
   await client.batch((await import('../db/warehouseProductionTasksMigration.js')).warehouseProductionTasksMigration.statements,'write');
   const { warehouseStockOptionsMigration } = await import("../db/warehouseStockOptionsMigration.js");
   await client.batch(warehouseStockOptionsMigration.statements,"write");
@@ -216,7 +217,8 @@ test('API: empleado opera sin precios y no configura costos, precios ni finanzas
   const response=await fetch(url,{headers});assert.equal(response.status,200);const data=await response.json();
   const check=v=>{if(v&&typeof v==='object')for(const [k,n] of Object.entries(v)){assert.ok(!/cost|price|profit|gain|retail|reference|target/i.test(k),k);check(n);}};check(data);
   for(const path of ['/profitability','/presentation/1/history','/import/reference'])assert.equal((await fetch(url+path,{headers})).status,403);
-  for(const path of ['/base','/supply','/prices/apply','/cost-preview'])assert.equal((await fetch(url+path,{headers,method:'POST',body:'{}'})).status,403);
+  for(const path of ['/base','/supply','/pack-types','/prices/apply','/cost-preview'])assert.equal((await fetch(url+path,{headers,method:'POST',body:'{}'})).status,403);
+  assert.equal((await fetch(url+'/containers/'+supply.id,{headers,method:'DELETE',body:'{}'})).status,403);
   assert.equal((await fetch(url+'/operations',{headers,method:'POST',body:JSON.stringify({kind:'adjust',baseId:base.id,quantity:999})})).status,400);
   assert.equal((await fetch(url+'/operations',{headers:{...headers,'X-Business-Unit':'LOCAL'},method:'POST',body:JSON.stringify({kind:'production'})})).status,403);
   const row=(await client.execute('SELECT id,order_id FROM warehouse_remits LIMIT 1')).rows[0];
@@ -283,4 +285,156 @@ test('54 referencias fotográficas: conciliación, revisión de capacidad, impor
  const retry=await importer.preview(warehouse,payload);
  assert.equal((await importer.apply(warehouse,{...payload,previewToken:retry.token},1)).imported,0);
  assert.deepEqual((await client.execute('SELECT * FROM business_unit_products WHERE business_unit_id=1')).rows,localBefore);
+});
+
+test('editor de Stock: alta atómica, centavos, envase vigente, categoría, alias y bulto archivado',async()=>{
+ const {WarehouseStockOptionsService}=await import('./warehouseStockOptions.service.js');
+ await WarehouseStockOptionsService.save(warehouse,'category',{name:'Editor Galpón'},1);
+ let type=await catalog.savePackType(warehouse,{name:'Caja de prueba'},1);
+ type=await catalog.savePackType(warehouse,{name:'Fardo de prueba',expectedVersion:type.version},1,type.id);
+ await client.execute("INSERT INTO warehouse_catalog_pack_types(id,business_unit_id,name,name_key) VALUES(999,1,'Ajeno','ajeno')");
+ const container=await catalog.save(warehouse,'supply',{name:'Envase editor',kind:'container',cost:600,trackStock:true},1);
+ const costConfig={raw:{mode:'specific',amountCents:440000},container:{supplyId:container.id},label:{amountCents:0},wrap:{amountCents:0},labor:{amountCents:0}};
+ const draft={name:'Producto del editor',category:'Editor Galpón',createBase:true,unit:'u',volume:2,packUnits:6,packTypeId:type.id,barcode:'00071',minStock:3,
+  editorPricing:true,retailPrice:7000,priceLevels:[],costConfig,createKey:key()};
+ const basesBefore=(await refresh()).bases.length;
+ await assert.rejects(()=>catalog.save(warehouse,'presentation',{...draft,packTypeId:999},1),e=>e.status===400);
+ await assert.rejects(()=>catalog.save(warehouse,'presentation',{...draft,minStock:-1},1),e=>e.status===400);
+ assert.equal((await refresh()).bases.length,basesBefore);
+ const pending={...draft,costConfig:{...costConfig,labor:{amountCents:null}}};
+ assert.deepEqual((await catalog.costPreview(warehouse,pending)).pending,['labor']);
+ const created=await catalog.save(warehouse,'presentation',pending,1);
+ assert.equal((await catalog.save(warehouse,'presentation',pending,1)).id,created.id);
+ assert.equal((await refresh()).bases.length,basesBefore+1);
+ const findProduct=async()=>(await refresh()).presentations.find(p=>p.id===created.id);
+ assert.equal((await findProduct()).cost.unitCents,null);
+ assert.equal((await findProduct()).retail_cents,700000);
+
+ const edit={...draft,createBase:false,baseId:created.base_id,expectedVersion:created.version,barcode:'00072'};
+ const preview=await catalog.costPreview(warehouse,{...edit,presentationId:created.id});
+ assert.equal(preview.components.labor,0);
+ assert.equal(preview.unitCents,500000);
+ assert.equal(preview.packCents,3000000);
+ const priced=await catalog.save(warehouse,'presentation',{...edit,marginBps:3500,priceLevels:[
+  {name:'Desde tres',kind:'units',minQuantity:3,priceCents:660000},
+  {name:'Fardo de seis',kind:'packs',minQuantity:1,priceCents:3900000},
+ ]},1,created.id);
+ assert.equal(priced.retail_cents,675000);
+ assert.equal((await catalog.quote(warehouse,{id:created.id,quantity:13})).totalCents,8475000);
+ assert.equal((await catalog.quote(warehouse,{id:created.id,quantity:3})).totalCents,1980000);
+ const updated={...edit,expectedVersion:priced.version,priceLevels:JSON.parse(priced.price_levels)};
+ await assert.rejects(()=>catalog.save(warehouse,'presentation',{...updated,priceLevels:[...updated.priceLevels,
+  {name:'Mismo umbral',kind:'units',minQuantity:6,priceCents:1}]},1,created.id),e=>e.status===400);
+ const manual=await catalog.save(warehouse,'presentation',updated,1,created.id);
+ assert.equal((await findProduct()).profitability,40);
+ assert.deepEqual((await findProduct()).codeAliases,['00071']);
+ type=await catalog.savePackType(warehouse,{active:false,expectedVersion:type.version},1,type.id);
+ await assert.rejects(()=>catalog.save(warehouse,'presentation',{...draft,createKey:key()},1),e=>e.status===400);
+ const changed=await catalog.save(warehouse,'presentation',{...updated,expectedVersion:manual.version,category:'Lavandinas'},1,created.id);
+ let data=await refresh();
+ assert.equal(data.bases.find(b=>b.id===created.base_id).category,'Editor Galpón');
+ assert.equal((await findProduct()).category,'Lavandinas');
+ assert.equal((await findProduct()).packTypeName,type.name);
+ const order=await WarehouseService.createOrder({customerId:2,status:'draft',items:[{productId:'presentation:'+created.id,quantity:13}]},1,warehouse);
+ const snapshot=async()=>(await client.execute({sql:'SELECT snapshot_code,snapshot_category,snapshot_price_rule,unit_cost,total FROM warehouse_order_items WHERE order_id=?',args:[order.id]})).rows[0];
+ const before=await snapshot();
+ assert.equal(before.snapshot_code,'00072');
+ assert.equal(before.snapshot_category,'Lavandinas');
+ assert.equal(before.total,85000);
+ assert.equal(before.unit_cost,5000);
+ await assert.rejects(()=>catalog.save(warehouse,'presentation',{...updated,expectedVersion:changed.version,packUnits:10},1,created.id),e=>e.status===400);
+ const impact=await catalog.preview(warehouse,'supply',container.id,{cost:700});
+ await catalog.save(warehouse,'supply',{name:container.name,kind:'container',cost:700,trackStock:true,impactToken:impact.token,expectedVersion:container.version},1,container.id);
+ assert.equal((await findProduct()).cost.unitCents,510000);
+ assert.equal((await findProduct()).retail_cents,700000);
+ assert.deepEqual(await snapshot(),before);
+});
+
+test('editar una presentación anterior conserva fórmula, otras categorías, consumos y precios inactivos',async()=>{
+ const formula=await catalog.save(warehouse,'base',{...basePayload,name:'Fórmula histórica del editor'},1);
+ const cap=await catalog.save(warehouse,'supply',{name:'Tapa histórica editor',kind:'cap',cost:20,trackStock:true},1);
+ const label=await catalog.save(warehouse,'supply',{name:'Etiqueta histórica editor',kind:'label',cost:30,trackStock:true},1);
+ const wrap=await catalog.save(warehouse,'supply',{name:'Envoltorio histórico editor',kind:'wrap',cost:30,trackStock:true},1);
+ const priorCost={...costs(),container:{amountCents:0,capSupplyId:cap.id},label:{supplyId:label.id},wrap:{supplyId:wrap.id,mode:'pack'}};
+ const historical={...presentationPayload('Presentación histórica del editor',0.9,4),baseId:formula.id,costConfig:priorCost,
+  priceLevels:[{name:'Anterior',kind:'units',minQuantity:2,priceCents:1000,active:false}]};
+ const prior=await catalog.save(warehouse,'presentation',historical,1);
+ const sibling=await catalog.save(warehouse,'presentation',{...historical,name:'Otra presentación de la fórmula'},1);
+ const edit={...historical,editorPricing:true,category:'Editor Galpón',priceLevels:[],expectedVersion:prior.version,costConfig:JSON.parse(prior.cost_config)};
+ const saved=await catalog.save(warehouse,'presentation',edit,1,prior.id);
+ assert.equal(saved.base_id,prior.base_id);
+ assert.equal(saved.cost_config,prior.cost_config);
+ assert.deepEqual(JSON.parse(saved.price_levels),JSON.parse(prior.price_levels));
+ const view=async()=>(await refresh()).presentations.find(p=>p.id===prior.id);
+ assert.equal((await refresh()).presentations.find(p=>p.id===sibling.id).category,formula.category);
+ for(const s of [cap,label,wrap])await op({kind:'supply-receipt',supplyId:s.id,units:4,expectedVersion:s.version});
+ await op({kind:'production',baseId:formula.id,quantity:2,expectedVersion:formula.version});
+ const packaging=await op({kind:'packaging',baseId:formula.id,expectedVersion:formula.version+1,lines:[{presentationId:prior.id,units:2,expectedVersion:saved.version}]});
+ assert.equal(packaging.changes.find(c=>c.entity==='supply'&&c.id===wrap.id).difference,-1);
+ assert.equal(packaging.changes.find(c=>c.entity==='supply'&&c.id===cap.id).difference,-2);
+ assert.equal(packaging.changes.find(c=>c.entity==='supply'&&c.id===label.id).difference,-2);
+ const p=await view();
+ const conversion={...edit,expectedVersion:p.version,costConfig:{...p.cost_config,wrap:{mode:'unit',amountCents:p.cost.components.wrap}}};
+ await assert.rejects(()=>catalog.save(warehouse,'presentation',conversion,1,p.id),e=>e.status===400);
+ await catalog.save(warehouse,'presentation',{...conversion,fixedConversions:['wrap']},1,p.id);
+ assert.equal((await view()).cost.unitCents,p.cost.unitCents);
+ assert.deepEqual(JSON.parse((await catalog.history(warehouse,'presentation',p.id))[0].after_json).fixedConversions,['wrap']);
+});
+
+test('costos confirmados en cero, unidad editable sin historial y nueva fórmula de granel',async()=>{
+ const zero=Object.fromEntries(['raw','container','label','wrap','labor'].map(key=>[key,{mode:key==='raw'?'specific':'unit',amountCents:0}]));
+ const draft={name:'Producto de costo cero',unit:'u',volume:3,packUnits:1,createBase:true,editorPricing:true,retailPrice:12.34,priceLevels:[],costConfig:zero};
+ const p=await catalog.save(warehouse,'presentation',draft,1);
+ const stored=(await refresh()).presentations.find(row=>row.id===p.id);
+ assert.equal(stored.cost.unitCents,0);
+ assert.equal(stored.retail_cents,1234);
+ assert.equal(stored.profitability,null);
+ const edit={...draft,baseId:p.base_id,unit:'L',volume:0.875,expectedVersion:p.version};
+ await assert.rejects(()=>catalog.save(warehouse,'presentation',{...edit,volume:0.8751},1,p.id),e=>e.status===400);
+ const updated=await catalog.save(warehouse,'presentation',edit,1,p.id);
+ assert.equal(updated.quantity_per_unit,875);
+ assert.equal((await refresh()).bases.find(base=>base.id===p.base_id).unit,'L');
+ const bulk=await catalog.save(warehouse,'presentation',{...draft,name:'Nueva fórmula atómica',createBulk:true,unit:'L',volume:1.25},1);
+ assert.equal((await refresh()).bases.find(base=>base.id===bulk.base_id).mode,'bulk');
+ assert.equal(bulk.quantity_per_unit,1250);
+});
+
+test('envases: guarda nombre, costo y stock juntos, pide impacto sólo cuando corresponde y conserva historial al quitar',async()=>{
+ const original={kind:'container',name:'Envase por editar',capacity:1,cost:500,trackStock:true,stockUnits:4,saveKey:key()};
+ const created=await catalog.save(warehouse,'supply',original,1);
+ const createReplay=await catalog.save(warehouse,'supply',original,1);
+ assert.equal(createReplay.id,created.id);
+ assert.equal(created.stock_units,4);
+ assert.equal((await catalog.history(warehouse,'supply',created.id)).length,1);
+ await assert.rejects(()=>catalog.archiveContainer(warehouse,created.id,created.version,1),e=>e.status===409);
+ await assert.rejects(()=>catalog.save(warehouse,'supply',{...original,active:false,stockUnits:0,expectedVersion:created.version,saveKey:key()},1,created.id),e=>e.status===409);
+ const renamed=await catalog.save(warehouse,'supply',{...original,name:'Envase renombrado',cost:525,stockUnits:2,
+  expectedVersion:created.version,saveKey:key()},1,created.id);
+ assert.equal(renamed.name,'Envase renombrado');
+ assert.equal(renamed.cost_cents,52500);
+ assert.equal(renamed.stock_units,2);
+ const containerConfig={...costs(created.id),raw:{mode:'specific',amountCents:400000}};
+ const product=await catalog.save(warehouse,'presentation',{...presentationPayload('Producto con envase renombrado',0.5,2,created.id),
+  costConfig:containerConfig},1);
+ const stockAndCost={...original,name:renamed.name,cost:600,stockUnits:0,expectedVersion:renamed.version,saveKey:key()};
+ const quote=await catalog.save(warehouse,'supply',stockAndCost,1,created.id);
+ assert.equal(quote.requiresConfirmation,true);
+ assert.equal(quote.impact.count,1);
+ assert.equal((await refresh()).supplies.find(s=>s.id===created.id).stock_units,2);
+ const updated=await catalog.save(warehouse,'supply',{...stockAndCost,impactToken:quote.impact.token},1,created.id);
+ assert.equal(updated.stock_units,0);
+ assert.equal(updated.affectedPresentations[0].id,product.id);
+ assert.equal(updated.affectedPresentations[0].retail_cents,product.retail_cents);
+ const replay=await catalog.save(warehouse,'supply',{...stockAndCost,impactToken:quote.impact.token},1,created.id);
+ assert.equal(replay.version,updated.version);
+ const archived=await catalog.archiveContainer(warehouse,created.id,updated.version,1);
+ assert.equal(archived.active,0);
+ const historical=(await refresh()).presentations.find(row=>row.id===product.id);
+ assert.equal(historical.cost_config.container.supplyId,created.id);
+ assert.equal(historical.cost.components.container,60000);
+ assert.equal(JSON.parse((await catalog.history(warehouse,'supply',created.id))[0].after_json).action,'archive');
+ const movements=(await catalog.operations(warehouse)).rows.filter(row=>JSON.parse(row.snapshot_json).changes?.some(c=>c.entity==='supply'&&c.id===created.id));
+ assert.deepEqual(movements.map(row=>JSON.parse(row.snapshot_json).changes[0].after),[0,2,4]);
+ await assert.rejects(()=>catalog.save(warehouse,'presentation',{...presentationPayload('Asignación de envase retirado',0.5,2,created.id),
+  costConfig:containerConfig},1),e=>e.status===400);
 });

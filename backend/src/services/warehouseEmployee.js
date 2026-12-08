@@ -94,7 +94,7 @@ export function employeeOperations(data) {
   return {
     ...(data.packaging?{packaging:data.packaging}:{}),...(data.planning?{planning:data.planning}:{}),
     orders: data.orders.map(employeeOrder),
-    products: data.products.map(({ id, name, codbarra, stock, isAvailable, unit, containers, packTypeName, unitsPerPack, volume, presentationId, baseId, category,version,liquidProductId,reservedStock,availableStock }) => ({ id, name, codbarra, stock, isAvailable, unit, containers, packTypeName, unitsPerPack,volume,presentationId,baseId,category,version,liquidProductId,reservedStock,availableStock })),
+    products: data.products.map(({ id, name, codbarra, codeAliases, stock, isAvailable, unit, containers, packTypeName, unitsPerPack, volume, presentationId, baseId, category,version,liquidProductId,reservedStock,availableStock }) => ({ id, name, codbarra, codeAliases, stock, isAvailable, unit, containers, packTypeName, unitsPerPack,volume,presentationId,baseId,category,version,liquidProductId,reservedStock,availableStock })),
     customers: data.customers.map(employeeCustomer),
     week: data.week,
     counts: { soldWeek:data.counts.soldWeek, pending: data.counts.pending, inDelivery: data.counts.inDelivery, soldToday: data.counts.soldToday },

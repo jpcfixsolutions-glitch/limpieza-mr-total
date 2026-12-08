@@ -13,13 +13,14 @@ const searchableProductCache = new WeakMap();
 function searchableProduct(product) {
   const sourceName = product?.name || "";
   const sourceCode = String(product?.codbarra || "").trim();
+  const aliases = product?.codeAliases;
   if (!product || typeof product !== "object") {
-    return { sourceName, sourceCode, name: normalizeProductSearch(sourceName), code: sourceCode };
+    return { name: normalizeProductSearch(sourceName), codes: [sourceCode] };
   }
   const cached = searchableProductCache.get(product);
-  if (cached?.sourceName === sourceName && cached.sourceCode === sourceCode) return cached;
+  if (cached?.sourceName === sourceName && cached.sourceCode === sourceCode && cached.aliases === aliases) return cached;
 
-  const searchable = { sourceName, sourceCode, name: normalizeProductSearch(sourceName), code: sourceCode };
+  const searchable = { sourceName, sourceCode, aliases, name: normalizeProductSearch(sourceName), codes: [sourceCode,...(aliases||[])] };
   searchableProductCache.set(product, searchable);
   return searchable;
 }
@@ -49,11 +50,11 @@ function scoreName(name, query) {
 }
 
 function scoreProduct(product, normalizedQuery) {
-  const { name, code } = searchableProduct(product);
+  const { name, codes } = searchableProduct(product);
   const compactQuery = normalizedQuery.replace(/\s/g, "");
-  if (code === compactQuery) return 10000;
-  if (compactQuery && code.startsWith(compactQuery)) return 7000;
-  if (compactQuery && code.includes(compactQuery)) return 4000;
+  if (codes.some(code=>code === compactQuery)) return 10000;
+  if (compactQuery && codes.some(code=>code.startsWith(compactQuery))) return 7000;
+  if (compactQuery && codes.some(code=>code.includes(compactQuery))) return 4000;
 
   return scoreName(name, normalizedQuery);
 }
