@@ -1,7 +1,6 @@
 import { PromotionModel } from "../models/promotion.model.js";
 import { ProductModel } from "../models/product.model.js";
-import { roundPriceUpToTen } from "../constants.js";
-import { normalizePromotionItems } from "./promotion.rules.js";
+import { normalizePromotionItems, normalizePromotionPrice } from "./promotion.rules.js";
 
 function attachAvailability(promotions, componentRows) {
   const componentsByPromotion = new Map();
@@ -38,14 +37,13 @@ export const PromotionService = {
 
   async create({ name, description, price, items }, businessUnit = null) {
     const cleanName = String(name || "").trim();
-    const cleanPrice = Number(price);
     if (!cleanName) throw { status: 400, message: "El nombre de la promoción es obligatorio." };
-    if (!Number.isFinite(cleanPrice) || cleanPrice <= 0) throw { status: 400, message: "El precio de venta debe ser mayor a cero." };
+    const cleanPrice = normalizePromotionPrice(price);
     const normalizedItems = normalizePromotionItems(items);
     const products = await Promise.all(normalizedItems.map((item) => ProductModel.findById(item.productId)));
     const missing = products.findIndex((product) => !product);
     if (missing >= 0) throw { status: 400, message: "Uno de los productos seleccionados ya no existe." };
-    const created = await PromotionModel.create({ name: cleanName, description: String(description || "").trim() || null, price: roundPriceUpToTen(cleanPrice) }, normalizedItems);
+    const created = await PromotionModel.create({ name: cleanName, description: String(description || "").trim() || null, price: cleanPrice }, normalizedItems);
     return (await this.getAll(businessUnit)).find((promotion) => promotion.id === created.id);
   },
 
@@ -60,13 +58,12 @@ export const PromotionService = {
     const promotion = await PromotionModel.findById(Number(id));
     if (!promotion) throw { status: 404, message: "Promoción no encontrada." };
     const cleanName = String(name || "").trim();
-    const cleanPrice = Number(price);
     if (!cleanName) throw { status: 400, message: "El nombre de la promoción es obligatorio." };
-    if (!Number.isFinite(cleanPrice) || cleanPrice <= 0) throw { status: 400, message: "El precio de venta debe ser mayor a cero." };
+    const cleanPrice = normalizePromotionPrice(price);
     const normalizedItems = normalizePromotionItems(items);
     const products = await Promise.all(normalizedItems.map((item) => ProductModel.findById(item.productId)));
     if (products.some((product) => !product)) throw { status: 400, message: "Uno de los productos seleccionados ya no existe." };
-    await PromotionModel.update(Number(id), { name: cleanName, description: String(description || "").trim() || null, price: roundPriceUpToTen(cleanPrice) }, normalizedItems);
+    await PromotionModel.update(Number(id), { name: cleanName, description: String(description || "").trim() || null, price: cleanPrice }, normalizedItems);
     return (await this.getAll(businessUnit)).find((item) => item.id === Number(id));
   },
 };

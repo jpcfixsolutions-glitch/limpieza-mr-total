@@ -1,12 +1,19 @@
+import { roundPriceUpToTen } from "../constants.js";
+
+function isValidPromotionItem(item) {
+  const { productId, quantity } = item || {};
+  return Number.isInteger(productId) && productId > 0 && Number.isInteger(quantity) && quantity > 0;
+}
+
 export function normalizePromotionItems(items) {
   if (!Array.isArray(items) || items.length === 0) {
     throw { status: 400, message: "Una promoción debe incluir productos." };
   }
   const seen = new Set();
-  const normalized = items.map((item) => {
+  return items.map((item) => {
     const productId = Number(item?.productId);
     const quantity = Number(item?.quantity);
-    if (!Number.isInteger(productId) || productId <= 0 || !Number.isInteger(quantity) || quantity <= 0) {
+    if (!isValidPromotionItem({ productId, quantity })) {
       throw { status: 400, message: "Los productos y cantidades de la promoción no son válidos." };
     }
     if (seen.has(productId)) {
@@ -15,13 +22,16 @@ export function normalizePromotionItems(items) {
     seen.add(productId);
     return { productId, quantity };
   });
-  if (!isValidPromotionComposition(normalized)) {
-    throw { status: 400, message: "Una promoción de un solo producto debe incluir al menos 2 unidades." };
-  }
-  return normalized;
 }
 
 export function isValidPromotionComposition(items) {
-  return Array.isArray(items) && (items.length > 1
-    || (items.length === 1 && Number(items[0]?.quantity) >= 2));
+  return Array.isArray(items) && items.length > 0 && items.every(isValidPromotionItem);
+}
+
+export function normalizePromotionPrice(price) {
+  const normalized = roundPriceUpToTen(price);
+  if (!Number.isFinite(normalized) || normalized <= 0) {
+    throw { status: 400, message: "El precio de venta debe ser mayor a cero." };
+  }
+  return normalized;
 }

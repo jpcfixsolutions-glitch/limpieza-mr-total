@@ -18,8 +18,10 @@ export function calculateProfitability(items) {
     const revenue = number(item.total);
     const cost = unitCost == null ? 0 : unitCost * quantity;
     const profit = revenue - cost;
-    const isPromotion = item.promotionId != null;
-    const key = isPromotion ? `promotion-${item.promotionId}` : item.productId ? `product-${item.productId}` : `item-${item.productName}`;
+    const isPromotion = item.promotionId != null || Boolean(item.promotionComposition);
+    const key = item.promotionId != null ? `promotion-${item.promotionId}`
+      : isPromotion ? `removed-promotion-${item.productName}`
+      : item.productId ? `product-${item.productId}` : `item-${item.productName}`;
     const current = byProduct.get(key) || {
       productId: item.productId || null,
       promotionId: item.promotionId || null,
