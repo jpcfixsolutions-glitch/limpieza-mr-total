@@ -20,14 +20,7 @@ function groupBy(rows, key) {
   return groups;
 }
 
-function buildClosedRegisterSummary(
-  register,
-  txs,
-  payments,
-  items,
-  dailyExpenses,
-  accountPayments = []
-) {
+function summarizeRegisterTotals(register, txs, payments, dailyExpenses, accountPayments) {
   const totalIngresos = txs.reduce((sum, t) => sum + t.total, 0);
 
   // El fiado no ingresa plata a la caja: se excluye del arqueo
@@ -50,6 +43,27 @@ function buildClosedRegisterSummary(
   const totalTransferencia =
     cobrados.filter((p) => !isCashMethod(p.methodName)).reduce((sum, p) => sum + p.amount, 0) +
     cobrosVirtual;
+  const totalGastosEfectivo = dailyExpenses
+    .filter((e) => e.status === "paid" && e.method === "efectivo")
+    .reduce((sum, e) => sum + e.amount, 0);
+
+  return {
+    cobrados,
+    totals: {
+      totalIngresos,
+      totalEfectivo,
+      totalTransferencia,
+      totalCobrado: round2(totalEfectivo + totalTransferencia),
+      totalCuentaCorriente,
+      totalCobrosCuenta: cobrosEfectivo + cobrosVirtual,
+      totalGastosEfectivo,
+      cashBalance: round2(register.initialCash + totalEfectivo - totalGastosEfectivo),
+    },
+  };
+}
+
+function buildClosedRegisterSummary(register, txs, payments, items, dailyExpenses, accountPayments) {
+  const { cobrados, totals } = summarizeRegisterTotals(register, txs, payments, dailyExpenses, accountPayments);
   const totalSurcharges = cobrados.reduce(
     (sum, p) => sum + (p.amount - p.baseAmount),
     0
@@ -72,31 +86,21 @@ function buildClosedRegisterSummary(
     soldItemsMap[item.productName].total += item.total;
   }
 
-  const totalGastosEfectivo = dailyExpenses
-    .filter((e) => e.status === 'paid' && e.method === "efectivo")
-    .reduce((sum, e) => sum + e.amount, 0);
-
-  const calculatedCashBalance = round2(register.initialCash + totalEfectivo - totalGastosEfectivo);
-
   return {
     id: register.id,
     openedAt: register.openedAt,
     closedAt: register.closedAt,
     initialCash: register.initialCash,
-    expectedCash: calculatedCashBalance,
+    expectedCash: totals.cashBalance,
     recordedExpectedCash: register.expectedCash ?? null,
     countedCash: register.countedCash ?? null,
-    cashDifference: register.countedCash == null ? null : round2(register.countedCash-calculatedCashBalance),
+    cashDifference: register.countedCash == null ? null : round2(register.countedCash - totals.cashBalance),
     recordedCashDifference: register.cashDifference ?? null,
     arqueoNotes: register.arqueoNotes ?? null,
     nextInitialCash: register.nextInitialCash ?? null,
     transactionsCount: txs.length,
-    totalIngresos,
-    totalEfectivo,
-    totalTransferencia,
+    ...totals,
     totalSurcharges,
-    totalCuentaCorriente,
-    totalCobrosCuenta: cobrosEfectivo + cobrosVirtual,
     surchargeBreakdown: Object.entries(surchargeBreakdown).map(([method, amount]) => ({
       method,
       amount,
@@ -110,8 +114,6 @@ function buildClosedRegisterSummary(
       createdAt: e.createdAt,
       status:e.status,paidAt:e.paidAt,period:e.period,paymentRegisterId:e.paymentRegisterId,
     })),
-    totalGastosEfectivo,
-    cashBalance: calculatedCashBalance,
   };
 }
 
@@ -185,20 +187,8 @@ export const CashRegisterService = {
     const dailyExpenses = await DailyExpenseModel.findByRegisterId(register.id);
     const accountPayments = await AccountMovementModel.findPaymentsByRegisterId(register.id);
 
-    const cobrados = allPayments.filter((p) => !isAccountMethod(p.methodName));
-    const cobrosEfectivo = accountPayments
-      .filter((p) => isCashMethod(p.methodName))
-      .reduce((sum, p) => sum + p.amount, 0);
-
-    const totalEfectivo =
-      cobrados.filter((p) => isCashMethod(p.methodName)).reduce((sum, p) => sum + p.amount, 0) +
-      cobrosEfectivo;
-
-    const totalGastosEfectivo = dailyExpenses
-      .filter((e) => e.status === 'paid' && e.method === "efectivo")
-      .reduce((sum, e) => sum + e.amount, 0);
-
-    const expectedCash = round2(register.initialCash + totalEfectivo - totalGastosEfectivo);
+    const { totals } = summarizeRegisterTotals(register, txs, allPayments, dailyExpenses, accountPayments);
+    const expectedCash = totals.cashBalance;
     const cashDifference = round2(counted - expectedCash);
     const notes = arqueoNotes ? String(arqueoNotes).trim() : null;
 
@@ -218,7 +208,7 @@ export const CashRegisterService = {
       throw { status: 400, message: "La caja ya fue cerrada o no se encuentra disponible." };
     }
 
-    return { message: "Caja cerrada correctamente.", register: updated };
+    return { message: "Caja cerrada correctamente.", register: updated, totals };
   },
 
   async getClosed() {

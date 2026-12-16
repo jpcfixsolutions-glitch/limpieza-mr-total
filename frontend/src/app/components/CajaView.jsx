@@ -14,7 +14,7 @@ import { SaleTicket } from "./SaleTicket.jsx";
 import { A4SaleDocument } from "./A4SaleDocument.jsx";
 import { useSalePrinting } from "../hooks/useSalePrinting.js";
 
-export function CajaView({ role = "admin", isCajaOpen, register, onOpenCaja, onCloseCaja, transactions, onRefresh, suggestedInitialCash = 0 }) {
+export function CajaView({ role = "admin", isCajaOpen, register, onOpenCaja, onCloseCaja, onPrintClosure, printingClosure, transactions, onRefresh, suggestedInitialCash = 0 }) {
   const [showClosureModal, setShowClosureModal] = useState(false);
   const [showOpenModal, setShowOpenModal] = useState(false);
   const [expandedId, setExpandedId] = useState(null);
@@ -103,9 +103,9 @@ export function CajaView({ role = "admin", isCajaOpen, register, onOpenCaja, onC
     sum + t.payments.filter((p) => !isAccount(p.type) && !isCash(p.type)).reduce((s, p) => s + p.amount, 0), 0
   ) + cobrosCuentaVirtual;
 
-  const handleCloseCaja = async (closureData) => {
+  const handleCloseCaja = async (closureData, printTicket) => {
     try {
-      await onCloseCaja(closureData);
+      await onCloseCaja(closureData, printTicket);
       setShowClosureModal(false);
       toast.success("Caja cerrada exitosamente con arqueo");
     } catch (err) {
@@ -278,13 +278,13 @@ export function CajaView({ role = "admin", isCajaOpen, register, onOpenCaja, onC
               <button type="button" onClick={() => loadClosedRegisters()} disabled={loading} className="mt-2 font-bold underline disabled:opacity-50">Reintentar</button>
             </div>
           )}
-          <div className="bg-surface rounded-xl overflow-hidden border border-foreground/15 shadow-sm">
-            <table className="w-full">
+          <div className="bg-surface rounded-xl overflow-x-auto border border-foreground/15 shadow-sm">
+            <table className="w-full text-sm md:text-base">
               <thead>
                 <tr className="border-b border-foreground/15">
-                  <th className="text-left text-foreground/80 font-bold p-4">Fecha</th>
-                  <th className="text-left text-foreground/80 font-bold p-4">Hora Cierre</th>
-                  <th className="text-left text-foreground/80 font-bold p-4">
+                  <th className="text-left text-foreground/80 font-bold p-2 md:p-4">Fecha</th>
+                  <th className="text-left text-foreground/80 font-bold p-2 md:p-4">Hora Cierre</th>
+                  <th className="text-left text-foreground/80 font-bold p-2 md:p-4">
                     <div className="flex items-center gap-2">
                       Total Ingresos
                       <button onClick={() => setShowIngresos((v) => !v)} title={showIngresos ? "Ocultar" : "Mostrar"} className="text-foreground/40 hover:text-foreground transition-colors">
@@ -292,7 +292,7 @@ export function CajaView({ role = "admin", isCajaOpen, register, onOpenCaja, onC
                       </button>
                     </div>
                   </th>
-                  <th className="text-right text-foreground/80 font-bold p-4">Acciones</th>
+                  <th className="text-right text-foreground/80 font-bold p-2 md:p-4">Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -300,15 +300,28 @@ export function CajaView({ role = "admin", isCajaOpen, register, onOpenCaja, onC
                   filteredCajas.map((caja) => (
                     <Fragment key={caja.id}>
                       <tr className={`border-b border-foreground/15 hover:bg-background/50 transition-colors ${expandedId === caja.id ? "bg-background/50" : ""}`}>
-                        <td className="p-4"><div className="flex items-center gap-2 text-foreground font-bold"><Calendar size={16} className="text-foreground/60" />{caja.closedAt?.split(" ")[0] || "-"}</div></td>
-                        <td className="p-4"><div className="flex items-center gap-2 text-foreground font-bold"><Clock size={16} className="text-foreground/60" />{caja.closedAt ? new Date(caja.closedAt.replace(" ", "T")).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false }) : "-"}</div></td>
-                        <td className="p-4">
+                        <td className="p-2 md:p-4"><div className="flex items-center gap-2 text-foreground font-bold"><Calendar size={16} className="hidden sm:block text-foreground/60" />{caja.closedAt?.split(" ")[0] || "-"}</div></td>
+                        <td className="p-2 md:p-4"><div className="flex items-center gap-2 text-foreground font-bold"><Clock size={16} className="hidden sm:block text-foreground/60" />{caja.closedAt ? new Date(caja.closedAt.replace(" ", "T")).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false }) : "-"}</div></td>
+                        <td className="p-2 md:p-4">
                           {showIngresos
                             ? <span className="text-foreground font-black">${Number(caja.totalIngresos || 0).toFixed(2)}</span>
                             : <span className="text-foreground/30 font-black tracking-widest select-none">••••</span>}
                         </td>
-                        <td className="p-4 text-right">
-                          <button onClick={() => setExpandedId(expandedId === caja.id ? null : caja.id)} className="text-primary hover:text-secondary transition-colors p-2"><Eye size={20} /></button>
+                        <td className="p-2 md:p-4">
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => onPrintClosure(caja)}
+                              disabled={printingClosure}
+                              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-foreground/15 p-2 font-bold text-foreground hover:bg-background disabled:opacity-50"
+                              title="Imprimir ticket de cierre"
+                              aria-label={`Imprimir cierre de caja #${caja.id}`}
+                            >
+                              <Printer size={17} aria-hidden="true" />
+                              <span className="hidden sm:inline">Imprimir cierre</span>
+                            </button>
+                            <button type="button" aria-label="Ver detalle del cierre" aria-expanded={expandedId === caja.id} onClick={() => setExpandedId(expandedId === caja.id ? null : caja.id)} className="text-primary hover:text-secondary transition-colors p-2"><Eye size={20} /></button>
+                          </div>
                         </td>
                       </tr>
                       {expandedId === caja.id && (

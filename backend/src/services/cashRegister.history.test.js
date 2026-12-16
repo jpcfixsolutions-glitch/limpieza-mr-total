@@ -38,7 +38,8 @@ test("historial por lotes conserva detalles, gastos y cobros separados por caja"
   await db.insert(schema.transactionPayments).values([
     { transactionId: 10, methodName: "Efectivo", baseAmount: 50, amount: 50 },
     { transactionId: 10, methodName: "Cuenta Corriente", baseAmount: 30, amount: 30 },
-    { transactionId: 20, methodName: "Transferencia", baseAmount: 40, amount: 40 },
+    { transactionId: 20, methodName: "Transferencia", baseAmount: 30, amount: 30 },
+    { transactionId: 20, methodName: "Tarjeta", baseAmount: 10, amount: 10 },
     { transactionId: 30, methodName: "Efectivo", baseAmount: 999, amount: 999 },
   ]);
   await db.insert(schema.transactionItems).values([
@@ -71,7 +72,36 @@ test("historial por lotes conserva detalles, gastos y cobros separados por caja"
   assert.equal(second.totalIngresos, 40);
   assert.equal(second.totalEfectivo, 15);
   assert.equal(second.totalTransferencia, 75);
+  assert.equal(second.totalCobrado, 90);
   assert.equal(second.totalCobrosCuenta, 50);
   assert.equal(second.expectedCash, 215);
   assert.deepEqual(second.dailyExpenses, []);
+});
+
+test("el cierre recién confirmado y su historial tienen el mismo desglose para el ticket", async () => {
+  await db.insert(schema.cashRegisters).values({ id: 4, initialCash: 100, isOpen: true });
+  await db.insert(schema.transactions).values({ id: 40, registerId: 4, total: 125 });
+  await db.insert(schema.transactionPayments).values([
+    { transactionId: 40, methodName: "Efectivo", baseAmount: 50, amount: 50 },
+    { transactionId: 40, methodName: "Transf. bancaria", baseAmount: 30, amount: 30 },
+    { transactionId: 40, methodName: "Tarjeta", baseAmount: 20, amount: 20 },
+    { transactionId: 40, methodName: "Cuenta corriente", baseAmount: 25, amount: 25 },
+  ]);
+  await db.insert(schema.accountMovements).values({
+    id: 4, customerId: 1, registerId: 4, type: "pago", amount: 10, methodName: "Transferencia",
+  });
+
+  const { register, totals } = await CashRegisterService.close(4, { countedCash: 145 });
+  assert.equal(register.isOpen, false);
+  assert.equal(register.expectedCash, 150);
+  assert.equal(register.countedCash, 145);
+  assert.equal(register.cashDifference, -5);
+  assert.equal(totals.totalEfectivo, 50);
+  assert.equal(totals.totalTransferencia, 60);
+  assert.equal(totals.totalCobrado, 110);
+  assert.equal(totals.totalIngresos, 125);
+
+  const historical = (await CashRegisterService.getClosed()).find(({ id }) => id === register.id);
+  assert.deepEqual(Object.fromEntries(Object.keys(totals).map((key) => [key, historical[key]])), totals);
+  assert.equal(historical.recordedCashDifference, register.cashDifference);
 });

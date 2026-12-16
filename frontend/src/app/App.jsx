@@ -3,12 +3,13 @@ import {WarehouseProductionView} from './components/WarehouseProductionBoard.jsx
 import {WarehouseCatalogView} from './components/WarehouseCatalogView.jsx';
 import { WarehouseLiquidStockView } from './components/WarehouseLiquidStockView.jsx';
 import { WarehouseSettingsView } from "./components/WarehouseSettingsView.jsx";
-import { useState, useEffect } from "react";
-import { Toaster } from "sonner";
+import { useState, useEffect, useCallback } from "react";
+import { Toaster, toast } from "sonner";
 import { Sidebar } from "./components/Sidebar.jsx";
 import { VentasView } from "./components/VentasView.jsx";
 import { InventarioView } from "./components/InventarioView.jsx";
 import { CajaView } from "./components/CajaView.jsx";
+import { CashRegisterTicket } from "./components/CashRegisterTicket.jsx";
 import { LoginView } from "./components/LoginView.jsx";
 import { InicioView } from "./components/InicioView.jsx";
 import { ConfiguracionView } from "./components/ConfiguracionView.jsx";
@@ -54,6 +55,8 @@ export default function App() {
   // Estado de caja (sincronizado con el backend)
   const [cajaStatus, setCajaStatus] = useState({ isOpen: false, register: null });
   const [appLoading, setAppLoading] = useState(false);
+  const [cashRegisterTicket, setCashRegisterTicket] = useState(null);
+  const clearCashRegisterTicket = useCallback(() => setCashRegisterTicket(null), []);
 
   // Transacciones de la caja actual (en memoria para velocidad, se persisten en el backend)
   const [transactions, setTransactions] = useState([]);
@@ -123,9 +126,9 @@ export default function App() {
     }
   }
 
-  async function handleCloseCaja(closureData = {}) {
+  async function handleCloseCaja(closureData = {}, printTicket = false) {
     if (!cajaStatus.register) return;
-    await api.post("/cash-register/close", {
+    const { data } = await api.post("/cash-register/close", {
       registerId: cajaStatus.register.id,
       ...closureData,
     });
@@ -134,6 +137,13 @@ export default function App() {
     setTransactions([]);
     // Resincronizar para confirmar el estado real del backend
     await fetchCajaStatus();
+    if (printTicket) {
+      if (data.register && data.totals) {
+        setCashRegisterTicket({ ...data.register, ...data.totals });
+      } else {
+        toast.error("No se pudo preparar el ticket. Podés imprimir el cierre desde el historial.");
+      }
+    }
   }
 
   async function handleAddTransaction(transaction) {
@@ -194,6 +204,7 @@ export default function App() {
     if (user.role !== "admin" && code !== "LOCAL") return;
     localStorage.setItem("businessUnit", code);
     setBusinessUnit(code);
+    clearCashRegisterTicket();
     setTransactions([]);
     setCajaStatus({ isOpen: false, register: null });
     setActiveView(code === "WAREHOUSE" ? "warehouse-home" : "inicio");
@@ -206,6 +217,7 @@ export default function App() {
     setUser(null);
     setBusinessUnit(null);
     setActiveView("ventas");
+    clearCashRegisterTicket();
     setCajaStatus({ isOpen: false, register: null });
     setTransactions([]);
   }
@@ -273,6 +285,8 @@ export default function App() {
             register={cajaStatus.register}
             onOpenCaja={handleOpenCaja}
             onCloseCaja={handleCloseCaja}
+            onPrintClosure={setCashRegisterTicket}
+            printingClosure={Boolean(cashRegisterTicket)}
             transactions={transactions}
             onRefresh={fetchCajaStatus}
             suggestedInitialCash={cajaStatus.suggestedInitialCash || 0}
@@ -283,6 +297,9 @@ export default function App() {
         {businessUnit === "LOCAL" && activeView === "usuarios" && user.role === "admin" && <UsuariosView />}
         {businessUnit === "LOCAL" && activeView === "configuracion" && user.role === "admin" && <ConfiguracionView />}
 
+        {businessUnit === "LOCAL" && cashRegisterTicket && (
+          <CashRegisterTicket ticket={cashRegisterTicket} onAfterPrint={clearCashRegisterTicket} />
+        )}
         <SubscriptionOverlay userRole={user.role} onLogout={handleLogout} />
         <Toaster position="bottom-left" toastOptions={toastOptions} />
       </div>

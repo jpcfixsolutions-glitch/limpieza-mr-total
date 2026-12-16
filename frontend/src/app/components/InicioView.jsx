@@ -149,9 +149,9 @@ export function InicioView({ isCajaOpen, onOpenCaja, onCloseCaja, transactions, 
     }
   };
 
-  const handleConfirmClose = async (closureData) => {
+  const handleConfirmClose = async (closureData, printTicket) => {
     try {
-      await onCloseCaja(closureData);
+      await onCloseCaja(closureData, printTicket);
       setShowClosureModal(false);
       toast.success("Caja cerrada exitosamente con arqueo");
     } catch (err) {

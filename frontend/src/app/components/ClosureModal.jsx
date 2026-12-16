@@ -1,7 +1,7 @@
 import {Input, Form} from './FormControls.jsx';
 import {ModalShell} from './ModalShell.jsx';
 import { useState, useEffect } from "react";
-import { Lock, X, CheckCircle2, TrendingUp, AlertTriangle, Banknote, Calculator, FileText } from "lucide-react";
+import { Lock, X, CheckCircle2, TrendingUp, AlertTriangle, Banknote, Calculator, FileText, Printer } from "lucide-react";
 
 export function ClosureModal({
   isOpen,
@@ -19,6 +19,7 @@ export function ClosureModal({
   const [nextInitialCash, setNextInitialCash] = useState("");
   const [isNextEdited, setIsNextEdited] = useState(false);
   const [arqueoNotes, setArqueoNotes] = useState("");
+  const [printTicket, setPrintTicket] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -27,6 +28,7 @@ export function ClosureModal({
       setNextInitialCash("");
       setIsNextEdited(false);
       setArqueoNotes("");
+      setPrintTicket(false);
     }
   }, [isOpen]);
 
@@ -65,7 +67,7 @@ export function ClosureModal({
         countedCash: countedNum,
         nextInitialCash: hasNextInput ? nextNum : countedNum,
         arqueoNotes,
-      });
+      }, printTicket);
       onClose();
     } catch {
       // toast error handled by caller
@@ -238,6 +240,12 @@ export function ClosureModal({
             </div>
           </div>
 
+          <label className="flex items-center gap-2 text-sm font-bold text-foreground cursor-pointer">
+            <Input type="checkbox" checked={printTicket} onChange={(e) => setPrintTicket(e.target.checked)} className="size-4 accent-primary" />
+            <Printer size={17} aria-hidden="true" />
+            Imprimir ticket de cierre
+          </label>
+
           {/* Action Buttons */}
           <div className="pt-2 flex gap-4 border-t border-foreground/15">
             <button
@@ -252,7 +260,7 @@ export function ClosureModal({
               disabled={!isValid || submitting}
               className="flex-1 bg-secondary hover:brightness-125 disabled:opacity-50 text-foreground font-bold py-3.5 rounded-xl transition-all shadow-md text-sm md:text-base"
             >
-              {submitting ? "Guardando Cierre..." : "Confirmar Cierre"}
+              {submitting ? "Guardando Cierre..." : printTicket ? "Cerrar e imprimir" : "Confirmar Cierre"}
             </button>
           </div>
         </Form>

@@ -294,6 +294,11 @@ button:disabled {
     font-weight: 900;
   }
 
+  .cash-register-ticket .sale-ticket__grand-total {
+    font-size: 11px;
+    gap: 0 1mm;
+  }
+
   .sale-ticket__footer {
     margin-top: 4mm;
     text-align: center;
