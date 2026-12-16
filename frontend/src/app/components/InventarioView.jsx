@@ -1,8 +1,9 @@
 import {Input, Form} from './FormControls.jsx';
 import {ModalShell} from './ModalShell.jsx';
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { Search, Plus, Edit2, Trash2, AlertTriangle, X, Package, ScanBarcode, Tags, PackageMinus, ChevronDown } from "lucide-react";
+import { Search, Plus, Edit2, Trash2, AlertTriangle, X, Package, ScanBarcode, Tags, PackageMinus, ChevronDown, Printer } from "lucide-react";
 import { Loader } from "./Loader.jsx";
+import { LowStockReport } from "./LowStockReport.jsx";
 import { toast } from "sonner";
 import api from "../../services/api.js";
 import { useBarcodeScanner } from "../hooks/useBarcodeScanner.js";
@@ -205,6 +206,7 @@ export function InventarioView() {
   const [submitting, setSubmitting] = useState(false);
   const [lowStockExpanded, setLowStockExpanded] = useState(false);
   const [selectedLowStockCategory, setSelectedLowStockCategory] = useState(null);
+  const [lowStockReport, setLowStockReport] = useState(null);
   const [brands, setBrands] = useState([]);
   const [collections, setCollections] = useState([]);
   const [packTypes, setPackTypes] = useState([]);
@@ -338,6 +340,8 @@ export function InventarioView() {
   const selectedLowStockGroup = lowStockByCategory.find(
     ({ category }) => category === selectedLowStockCategory
   );
+
+  const finishLowStockPrint = useCallback(() => setLowStockReport(null), []);
 
   const handleAddProduct = () => {
     setProductModal({
@@ -598,19 +602,34 @@ export function InventarioView() {
 
       {lowStockItems.length > 0 && (
         <div className="bg-primary/20 border border-primary/40 rounded-xl mb-6 shadow-sm overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setLowStockExpanded((current) => !current)}
-            aria-expanded={lowStockExpanded}
-            className="w-full flex items-center gap-3 p-4 text-left hover:bg-primary/10 transition-colors"
-          >
-            <AlertTriangle className="text-foreground flex-shrink-0" size={22} />
-            <div className="flex-1 min-w-0">
-              <h3 className="text-foreground font-bold">Alerta de Stock Bajo</h3>
-              <p className="text-foreground/80 font-medium text-sm">{lowStockItems.length} productos en {lowStockByCategory.length} categorías.</p>
-            </div>
-            <ChevronDown className={`text-foreground transition-transform ${lowStockExpanded ? "rotate-180" : ""}`} size={22} />
-          </button>
+          <div className="flex flex-wrap items-center gap-x-2 sm:flex-nowrap">
+            <button
+              type="button"
+              onClick={() => setLowStockExpanded((current) => !current)}
+              aria-expanded={lowStockExpanded}
+              className="w-full min-w-0 flex items-center gap-3 p-4 text-left hover:bg-primary/10 transition-colors sm:w-auto sm:flex-1"
+            >
+              <AlertTriangle className="text-foreground shrink-0" size={22} />
+              <div className="flex-1 min-w-0">
+                <h3 className="text-foreground font-bold">Alerta de Stock Bajo</h3>
+                <p className="text-foreground/80 font-medium text-sm">{lowStockItems.length} productos en {lowStockByCategory.length} categorías.</p>
+              </div>
+              <ChevronDown className={`shrink-0 text-foreground transition-transform ${lowStockExpanded ? "rotate-180" : ""}`} size={22} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setLowStockReport({
+                groups: lowStockByCategory,
+                productCount: lowStockItems.length,
+                date: new Date(),
+              })}
+              disabled={Boolean(lowStockReport)}
+              className="mx-4 mb-3 inline-flex shrink-0 items-center gap-2 rounded-lg border border-primary/40 bg-surface px-3 py-2 text-sm font-bold text-foreground transition-colors hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60 sm:ml-0 sm:mb-0"
+            >
+              <Printer size={17} aria-hidden="true" />
+              Imprimir faltantes (A4)
+            </button>
+          </div>
 
           {lowStockExpanded && (
             <div className="border-t border-primary/30 p-4">
@@ -668,6 +687,7 @@ export function InventarioView() {
           )}
         </div>
       )}
+      {lowStockReport && <LowStockReport {...lowStockReport} onAfterPrint={finishLowStockPrint} />}
 
       <div className="flex flex-col sm:flex-row gap-3 mb-4">
         <div className="flex-1 relative">

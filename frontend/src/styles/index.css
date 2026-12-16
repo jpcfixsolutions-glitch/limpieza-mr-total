@@ -519,6 +519,76 @@ button:disabled {
     font-size: 14px;
   }
 
+@media print {
+  .low-stock-report {
+    display: block;
+    min-height: 0;
+    font-size: 8pt;
+    line-height: 1.12;
+  }
+
+  .low-stock-report__header {
+    display: flex;
+    align-items: center;
+    gap: 4mm;
+    margin-bottom: 2mm;
+    break-inside: avoid;
+  }
+
+  .low-stock-report__header img {
+    width: 30mm;
+    height: 12mm;
+    object-fit: contain;
+  }
+
+  .low-stock-report__header h1 {
+    font-size: 14pt;
+    font-weight: 700;
+  }
+
+  .low-stock-report__columns {
+    column-count: 2;
+    column-gap: 4mm;
+    column-rule: 0.5pt solid #aaa;
+  }
+
+  .low-stock-report__table {
+    width: 100%;
+    margin-bottom: 1.25mm;
+    border-collapse: collapse;
+  }
+
+  .low-stock-report__table thead {
+    display: table-header-group;
+    break-inside: avoid;
+    break-after: avoid;
+  }
+
+  .low-stock-report__table tr {
+    break-inside: avoid;
+  }
+
+  .low-stock-report__table :is(th, td) {
+    padding: 0.2mm 0.8mm;
+    border-bottom: 0.25pt solid #bbb;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+
+  .low-stock-report__table th {
+    border-block: 0.5pt solid #555;
+    font-weight: 700;
+  }
+
+  .low-stock-report__table tr > :nth-child(2) {
+    width: 13mm;
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
 @media screen {
   .print-document {display:none !important;}
   .warehouse-remit-preview {width:190mm;min-width:190mm;padding:0;}
