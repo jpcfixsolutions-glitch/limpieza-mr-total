@@ -12,6 +12,8 @@ import { calculateOptionalProfitabilityPercent, calculatePriceForProfitability, 
 import { PaginationBar, paginate, byNameEs } from "./PaginationBar.jsx";
 import { PromotionModal } from "./PromotionModal.jsx";
 import { ProductExtractionModal } from "./ProductExtractionModal.jsx";
+import { ProductAmountMonth } from "./ProductAmountMonth.jsx";
+import { getCurrentAmountMonth } from "../../utils/productAmountDate.js";
 import { filterCategories } from "../../utils/categorySearch.js";
 import { normalizeProductSearch, searchProducts } from "../../utils/productSearch.js";
 import { promotionCategoryNames, promotionMatchesCategory, withPromotionsCategory } from "../../utils/promotionCategories.js";
@@ -214,7 +216,18 @@ export function InventarioView() {
   const [selectedIds, setSelectedIds] = useState([]);
   const [assignModal, setAssignModal] = useState(null);
   const [page, setPage] = useState(1);
+  const [currentAmountMonth, setCurrentAmountMonth] = useState(getCurrentAmountMonth);
   const saveInFlightRef = useRef(false);
+
+  useEffect(() => {
+    const refreshMonth = () => setCurrentAmountMonth(getCurrentAmountMonth());
+    const timer = window.setInterval(refreshMonth, 60_000);
+    window.addEventListener("focus", refreshMonth);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshMonth);
+    };
+  }, []);
 
   useEffect(() => {
     if (initialProductDraft) {
@@ -939,11 +952,17 @@ export function InventarioView() {
                       </span>
                     </td>
                     <td className="p-4 max-w-[140px]"><span className="text-foreground/80 font-medium block truncate">{product.category}</span></td>
-                    <td className="p-4 whitespace-nowrap">
-                      <span className="text-foreground/80 font-medium">${Number(product.cost || 0).toFixed(2)}</span>
+                    <td className="p-4">
+                      <div className="flex flex-wrap items-baseline gap-x-2">
+                        <span className="whitespace-nowrap text-foreground/80 font-medium">${Number(product.cost || 0).toFixed(2)}</span>
+                        <ProductAmountMonth label="Costo" updatedAt={product.costUpdatedAt} currentMonth={currentAmountMonth} />
+                      </div>
                     </td>
                     <td className="p-4 whitespace-nowrap">
-                      <span className="text-foreground font-black block">Minorista: ${formatCatalogPrice(product.price)}</span>
+                      <div className="flex flex-wrap items-baseline gap-x-2">
+                        <span className="text-foreground font-black">Minorista: ${formatCatalogPrice(product.price)}</span>
+                        <ProductAmountMonth label="Precio minorista" updatedAt={product.priceUpdatedAt} currentMonth={currentAmountMonth} />
+                      </div>
                       {Number(product.wholesalePrice) > 0 && <span className="text-success font-bold text-xs block">Mayorista: ${formatCatalogPrice(product.wholesalePrice)}</span>}
                       {hasPackSale(product) && (
                         <span className="text-foreground/60 font-medium text-xs">{packTypeLabel(product)} x{product.unitsPerPack} ${formatCatalogPrice(product.packPrice)}</span>

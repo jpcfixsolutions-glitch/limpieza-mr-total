@@ -195,6 +195,7 @@ export const ProductService = {
             unitsPerPack: pack.unitsPerPack,
             packPrice: pack.packPrice,
           }).returning();
+          const amountsUpdatedAt = new Date().toISOString();
           await tx.insert(businessUnitProducts).values({
             businessUnitId: businessUnit.id,
             productId: created.id,
@@ -203,6 +204,8 @@ export const ProductService = {
             cost: normalizedCost,
             salePrice: normalizedPrice,
             wholesalePrice: normalizedWholesalePrice,
+            costUpdatedAt: normalizedCost > 0 ? amountsUpdatedAt : null,
+            priceUpdatedAt: amountsUpdatedAt,
             isAvailable: isAvailable !== false,
             fulfillmentMode: mode,
             updatedAt: getArgentinaTime().datetime,
@@ -331,6 +334,7 @@ export const ProductService = {
 
       if (!product.isAvailable && updates.isAvailable !== false) {
         const targetStock = "stock" in inventoryFields ? inventoryFields.stock : Number(product.stock || 0);
+        const amountsUpdatedAt = new Date().toISOString();
         const restoredInventory = {
           stock: targetStock,
           minStock: inventoryFields.minStock ?? Number(product.minStock || 0),
@@ -346,6 +350,8 @@ export const ProductService = {
             businessUnitId: businessUnit.id,
             productId: Number(id),
             ...restoredInventory,
+            costUpdatedAt: restoredInventory.cost !== Number(product.cost) ? amountsUpdatedAt : null,
+            priceUpdatedAt: restoredInventory.salePrice !== Number(product.price) ? amountsUpdatedAt : null,
           }).onConflictDoUpdate({
             target: [businessUnitProducts.businessUnitId, businessUnitProducts.productId],
             set: restoredInventory,

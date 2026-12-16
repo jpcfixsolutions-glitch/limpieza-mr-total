@@ -98,6 +98,8 @@ export const businessUnitProducts = sqliteTable("business_unit_products", {
   cost: real("cost").notNull().default(0),
   salePrice: real("sale_price").notNull().default(0),
   wholesalePrice: real("wholesale_price").notNull().default(0),
+  costUpdatedAt: text("cost_updated_at"),
+  priceUpdatedAt: text("price_updated_at"),
   isAvailable: integer("is_available", { mode: "boolean" }).notNull().default(true),
   fulfillmentMode: text("fulfillment_mode", { enum: ["OWN_STOCK", "WAREHOUSE_DIRECT"] }).notNull().default("OWN_STOCK"),
   updatedAt: text("updated_at").default(sql`(datetime('now','localtime'))`),

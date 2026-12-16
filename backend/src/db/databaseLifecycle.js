@@ -14,6 +14,7 @@ import { warehouseFinanceMigration } from "./warehouseFinanceMigration.js";
 import { warehouseExpenseStatesMigration } from "./warehouseExpenseStatesMigration.js";
 import { localExpenseStatesMigration } from './localExpenseStatesMigration.js';
 import { localPartialPaymentsMigration } from './localPartialPaymentsMigration.js';
+import { productAmountDatesMigration } from './productAmountDatesMigration.js';
 
 const MIGRATIONS_TABLE = "app_migrations";
 
@@ -476,6 +477,7 @@ const migrations = [
 
 import { functionalUpdateMigration } from './functionalUpdateMigration.js';
 migrations.push(warehouseFinanceMigration, warehouseSettingsMigration, warehouseLiquidsMigration, warehouseStockOptionsMigration, warehouseExpenseStatesMigration, localExpenseStatesMigration, localPartialPaymentsMigration, functionalUpdateMigration, warehouseOperationalStatusMigration, warehouseCatalogMigration, warehouseProductionTasksMigration, warehouseStockEditorMigration, warehouseTachosMigration, warehouseTachoMinimumMigration);
+migrations.push(productAmountDatesMigration);
 
 function quoteIdentifier(identifier) {
   return `"${String(identifier).replaceAll('"', '""')}"`;
