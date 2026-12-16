@@ -39,7 +39,7 @@ export function ModalShell({children,onClose,busy=false,...props}){
   const el=node.current;
   if(!entries.size){previousOverflow=document.body.style.overflow;document.body.style.overflow='hidden';document.addEventListener('keydown',keyboard,true);document.addEventListener('focusin',keepFocus);}
   entries.set(el,{close:()=>settings.current.onClose?.(),busy:()=>settings.current.busy,dirty:false});
-  const frame=requestAnimationFrame(()=>{if(activeModal()===el){const fields=focusable(el);(fields.find(n=>n.autofocus)||fields.find(n=>n.matches('input,select,textarea'))||fields.find(n=>!/eliminar|borrar|cancelar pedido/i.test(n.textContent))||el).focus();}});
+  const frame=requestAnimationFrame(()=>{if(activeModal()===el){const fields=focusable(el);(fields.find(n=>n.hasAttribute('data-modal-initial-focus')||n.autofocus)||fields.find(n=>n.matches('input,select,textarea'))||fields.find(n=>!/eliminar|borrar|cancelar pedido/i.test(n.textContent))||el).focus();}});
   return()=>{cancelAnimationFrame(frame);entries.delete(el);if(!entries.size){document.body.style.overflow=previousOverflow;document.removeEventListener('keydown',keyboard,true);document.removeEventListener('focusin',keepFocus);}if(opener.current?.isConnected)opener.current.focus();};
  },[]);
  return <div {...props} ref={node} data-keyboard-modal role="dialog" aria-modal="true" aria-busy={busy||undefined} tabIndex={-1}

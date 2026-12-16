@@ -1,144 +1,210 @@
-import {ModalShell} from './ModalShell.jsx';
-import {Input} from './FormControls.jsx';
-import { Plus, Minus, Trash2, CreditCard, X } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ArrowUp, CreditCard, Minus, Plus, ShoppingCart, Trash2, X } from "lucide-react";
 import { maxQuantityForLine, saleLabel } from "../../utils/pack.js";
 import { formatCatalogPrice } from "../../utils/price.js";
+import { Input } from "./FormControls.jsx";
+import { ModalShell } from "./ModalShell.jsx";
 
-export function CartSidebar({ items, onUpdateQuantity, onRemoveItem, onCheckout, isMobileOpen, onMobileClose, getMaxQuantity }) {
-  const [quantityDrafts, setQuantityDrafts] = useState({});
-  const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
+const quantityButton = "grid size-9 shrink-0 place-items-center rounded-md text-foreground hover:bg-background disabled:opacity-40";
 
-  const ItemsList = () => (
-    <div className="flex-1 overflow-y-auto p-4 space-y-3">
-      {items.length === 0 ? (
-        <div className="text-center text-foreground/60 font-medium mt-16">
-          <p>Carrito vacío</p>
-          <p className="text-sm mt-2">Agrega productos para comenzar</p>
+function CartLine({ item, latest, maxQuantity, onUpdateQuantity, onRemoveItem }) {
+  const [draft, setDraft] = useState(null);
+  const variant = item.saleMode === "promocion" ? item.compositionLabel || "Promoción combinada" : saleLabel(item);
+
+  const changeBy = (amount) => {
+    setDraft(null);
+    onUpdateQuantity(item.lineId, item.quantity + amount);
+  };
+
+  const changeDraft = (event) => {
+    const value = event.target.value;
+    setDraft(value);
+    if (!/^\d+$/.test(value)) return;
+    const quantity = Number(value);
+    if (Number.isSafeInteger(quantity) && quantity > 0 && quantity <= maxQuantity) onUpdateQuantity(item.lineId, quantity);
+  };
+
+  return (
+    <li className={`rounded-xl border px-3 py-2.5 ${latest ? "border-primary/40 bg-primary/5" : "border-foreground/12 bg-surface"}`}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          {latest && <p className="mb-0.5 text-xs font-bold text-primary">Último agregado</p>}
+          <h3 className="text-sm font-bold leading-snug [overflow-wrap:anywhere]">{item.name}</h3>
+          <p className="mt-0.5 text-xs text-foreground/75 [overflow-wrap:anywhere]">
+            {variant} · ${formatCatalogPrice(item.price)}
+          </p>
         </div>
-      ) : (
-        items.map((item) => {
-          const maxQty = getMaxQuantity?.(item) ?? maxQuantityForLine(items, item);
-          const quantityValue = Object.hasOwn(quantityDrafts, item.lineId) ? quantityDrafts[item.lineId] : String(item.quantity);
-          return (
-          <div key={item.lineId} className="bg-background rounded-lg p-4 shadow-sm border border-surface">
-            <div className="flex items-start justify-between mb-3">
-              <div className="flex-1 mr-2">
-                <h4 className="text-primary font-bold text-sm leading-snug">{item.name}</h4>
-                <p className="text-foreground/70 mt-0.5 text-xs font-bold">{item.saleMode === "promocion" ? item.compositionLabel || "Promoción combinada" : saleLabel(item)}</p>
-                <p className="text-foreground/80 mt-1 text-sm font-medium">${formatCatalogPrice(item.price)}</p>
-              </div>
-              <button onClick={() => onRemoveItem(item.lineId)} className="text-foreground/50 hover:text-foreground transition-colors shrink-0">
-                <Trash2 size={18} />
-              </button>
-            </div>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 bg-surface rounded-lg p-1">
-                <button
-                  onClick={() => { setQuantityDrafts((drafts) => { const next = { ...drafts }; delete next[item.lineId]; return next; }); onUpdateQuantity(item.lineId, item.quantity - 1); }}
-                  disabled={item.quantity <= 1}
-                  className="w-8 h-8 flex items-center justify-center text-foreground hover:bg-background disabled:opacity-40 disabled:cursor-not-allowed rounded transition-colors"
-                >
-                  <Minus size={16} />
-                </button>
-                <Input
-                  type="text"
-                  inputMode="numeric"
-                  value={quantityValue}
-                  onFocus={(event) => { setQuantityDrafts((drafts) => ({ ...drafts, [item.lineId]: String(item.quantity) })); event.target.select(); }}
-                  onChange={(event) => {
-                    const raw = event.target.value;
-                    setQuantityDrafts((drafts) => ({ ...drafts, [item.lineId]: raw }));
-                    if (!/^\d+$/.test(raw)) return;
-                    const quantity = Number(raw);
-                    if (Number.isSafeInteger(quantity) && quantity > 0 && quantity <= maxQty) onUpdateQuantity(item.lineId, quantity);
-                  }}
-                  onBlur={() => setQuantityDrafts((drafts) => { const next = { ...drafts }; delete next[item.lineId]; return next; })}
-                  onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
-                  aria-label={`Cantidad de ${item.name}`}
-                  className="w-14 h-8 rounded-md border border-foreground/15 bg-background px-1 text-center text-sm font-bold text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
-                />
-                <button
-                  onClick={() => { setQuantityDrafts((drafts) => { const next = { ...drafts }; delete next[item.lineId]; return next; }); onUpdateQuantity(item.lineId, item.quantity + 1); }}
-                  disabled={item.quantity >= maxQty}
-                  className="w-8 h-8 flex items-center justify-center text-foreground hover:bg-background disabled:opacity-40 disabled:cursor-not-allowed rounded transition-colors"
-                >
-                  <Plus size={16} />
-                </button>
-              </div>
-              <div className="text-right">
-                <span className="text-foreground font-black block text-sm">${formatCatalogPrice(item.price * item.quantity)}</span>
-                {item.stock != null && item.stock <= 5 && (
-                  <span className="text-primary font-bold text-xs">Stock: {item.stock} u.</span>
-                )}
-              </div>
-            </div>
-          </div>
-          );
-        })
-      )}
-    </div>
-  );
-
-  const Footer = () => (
-    <div className="p-4 md:p-6 border-t border-foreground/15 space-y-3">
-      <div className="flex items-center justify-between text-lg md:text-xl">
-        <span className="text-foreground/80 font-medium">Total:</span>
-        <span className="text-foreground font-black">${formatCatalogPrice(total)}</span>
+        <button
+          type="button"
+          aria-label={`Quitar ${item.name} del carrito`}
+          onClick={() => onRemoveItem(item.lineId)}
+          className="grid size-9 shrink-0 place-items-center rounded-md text-foreground/65 hover:bg-primary/10 hover:text-primary"
+        >
+          <Trash2 size={16} aria-hidden="true" />
+        </button>
       </div>
-      <button
-        onClick={onCheckout}
-        disabled={items.length === 0}
-        className="w-full bg-secondary hover:brightness-125 disabled:bg-surface disabled:text-foreground/50 disabled:cursor-not-allowed text-foreground font-bold py-4 rounded-xl flex items-center justify-center gap-2 transition-all shadow-md shadow-secondary/20"
-      >
-        <CreditCard size={20} />
-        Finalizar Venta
-      </button>
-    </div>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className="flex items-center gap-0.5 rounded-lg border border-foreground/10 bg-surface">
+          <button
+            type="button"
+            aria-label={`Reducir cantidad de ${item.name}`}
+            onClick={() => changeBy(-1)}
+            disabled={item.quantity <= 1}
+            className={quantityButton}
+          >
+            <Minus size={15} aria-hidden="true" />
+          </button>
+          <Input
+            inputMode="numeric"
+            value={draft ?? String(item.quantity)}
+            onFocus={(event) => event.currentTarget.select()}
+            onChange={changeDraft}
+            onBlur={() => setDraft(null)}
+            onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
+            aria-label={`Cantidad de ${item.name}`}
+            className="h-8 w-12 rounded-md border border-foreground/15 bg-background px-1 text-center text-sm font-bold tabular-nums"
+          />
+          <button
+            type="button"
+            aria-label={`Aumentar cantidad de ${item.name}`}
+            onClick={() => changeBy(1)}
+            disabled={item.quantity >= maxQuantity}
+            className={quantityButton}
+          >
+            <Plus size={15} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="ml-auto text-right tabular-nums">
+          <p className="text-sm font-black">${formatCatalogPrice(item.price * item.quantity)}</p>
+          {item.stock != null && item.stock <= 5 && (
+            <p className="text-xs font-bold text-primary">Stock: {item.stock} u.</p>
+          )}
+        </div>
+      </div>
+    </li>
   );
+}
+
+function CartPanel({ items, total, itemCount, onUpdateQuantity, onRemoveItem, onCheckout, onClose, getMaxQuantity }) {
+  const scrollArea = useRef(null);
+  const latestAddition = items[0]?.lastAdded ?? 0;
+  const previousAddition = useRef(latestAddition);
+  const [scrolled, setScrolled] = useState(false);
+
+  useLayoutEffect(() => {
+    if (latestAddition > previousAddition.current) {
+      scrollArea.current.scrollTop = 0;
+      setScrolled(false);
+    }
+    previousAddition.current = latestAddition;
+  }, [latestAddition]);
+
+  const jumpToLatest = () => {
+    const area = scrollArea.current;
+    area.focus({ preventScroll: true });
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    area.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+  };
 
   return (
     <>
-      {/* Panel derecho — desktop */}
-      <div className="hidden md:flex w-96 bg-surface border-l border-foreground/15 flex-col shrink-0">
-        <div className="p-6 border-b border-foreground/15">
-          <h2 className="text-primary font-bold text-2xl">Carrito</h2>
-          <p className="text-foreground/70 font-medium text-sm mt-1">{itemCount} productos</p>
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-foreground/15 px-4 py-3 lg:px-5 lg:py-4">
+        <div>
+          <h2 className="text-xl font-black leading-tight text-primary md:text-2xl">Carrito</h2>
+          <p className="mt-0.5 text-sm font-medium text-foreground/70">
+            {itemCount} {itemCount === 1 ? "producto" : "productos"}
+          </p>
         </div>
-        {ItemsList()}
-        <Footer />
+        <div className="flex items-center gap-1.5">
+          {scrolled && items.length > 0 && (
+            <button
+              type="button"
+              onClick={jumpToLatest}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-primary/20 px-2.5 text-xs font-bold text-primary hover:bg-primary/10"
+            >
+              <ArrowUp size={15} aria-hidden="true" />
+              Ir al último agregado
+            </button>
+          )}
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Cerrar carrito"
+              data-modal-initial-focus
+              className="grid size-10 shrink-0 place-items-center rounded-lg text-foreground/75 hover:bg-background"
+            >
+              <X size={22} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      </header>
+
+      <div
+        ref={scrollArea}
+        role="region"
+        aria-label="Productos del carrito"
+        tabIndex={items.length ? 0 : undefined}
+        onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 12)}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background/65 p-3 [overflow-anchor:none] focus-visible:outline-offset-[-3px]"
+      >
+        {items.length ? (
+          <ol className="space-y-2">
+            {items.map((item, index) => (
+              <CartLine
+                key={item.lineId}
+                item={item}
+                latest={index === 0}
+                maxQuantity={getMaxQuantity?.(item) ?? maxQuantityForLine(items, item)}
+                onUpdateQuantity={onUpdateQuantity}
+                onRemoveItem={onRemoveItem}
+              />
+            ))}
+          </ol>
+        ) : (
+          <div className="px-4 py-10 text-center text-foreground/70">
+            <ShoppingCart size={25} className="mx-auto mb-3 text-primary" aria-hidden="true" />
+            <p className="font-bold text-foreground">Carrito vacío</p>
+            <p className="mt-1 text-sm">Agregá o escaneá un producto para empezar.</p>
+          </div>
+        )}
       </div>
 
-      {/* Drawer desde abajo — móvil */}
+      <footer className="shrink-0 space-y-2.5 border-t border-foreground/15 bg-surface px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:px-5">
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-sm font-bold text-foreground/80">Total</span>
+          <strong className="text-xl font-black tabular-nums">${formatCatalogPrice(total)}</strong>
+        </div>
+        <button
+          type="button"
+          onClick={onCheckout}
+          disabled={!items.length}
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-3 py-2 font-bold text-white hover:brightness-110 disabled:cursor-not-allowed disabled:bg-background"
+        >
+          <CreditCard size={19} aria-hidden="true" />
+          Finalizar venta
+        </button>
+      </footer>
+    </>
+  );
+}
+
+export function CartSidebar({ items, isMobileOpen, onMobileClose, ...actions }) {
+  const orderedItems = useMemo(() => [...items].sort((a, b) => b.lastAdded - a.lastAdded), [items]);
+  const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
+  const panelProps = { ...actions, items: orderedItems, total, itemCount };
+
+  return (
+    <>
+      <aside aria-label="Carrito" className="hidden min-h-0 w-80 shrink-0 flex-col border-l border-foreground/15 bg-surface md:flex xl:w-96">
+        <CartPanel {...panelProps} />
+      </aside>
       {isMobileOpen && (
-        <ModalShell onClose={onMobileClose} className="fixed inset-0 z-50 md:hidden">
-          <div
-            className="absolute inset-0 bg-black/70 backdrop-blur-sm"
-            onClick={onMobileClose}
-          />
-          <div
-            className="absolute bottom-0 left-0 right-0 bg-surface rounded-t-2xl border-t border-foreground/15 flex flex-col shadow-2xl"
-            style={{ maxHeight: "85vh" }}
-          >
-            {/* Handle visual */}
-            <div className="flex justify-center pt-3 pb-1">
-              <div className="w-10 h-1 rounded-full bg-primary/20" />
-            </div>
-            <div className="flex items-center justify-between px-5 py-3 border-b border-foreground/15">
-              <div>
-                <h2 className="text-primary text-xl font-bold">Carrito</h2>
-                <p className="text-foreground/70 font-medium text-xs mt-0.5">{itemCount} productos</p>
-              </div>
-              <button
-                onClick={onMobileClose}
-                className="text-foreground/60 hover:text-foreground transition-colors p-1 rounded-lg hover:bg-background"
-              >
-                <X size={22} />
-              </button>
-            </div>
-            {ItemsList()}
-            <Footer />
+        <ModalShell onClose={onMobileClose} aria-label="Carrito" className="fixed inset-0 z-50 md:hidden">
+          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onMobileClose} />
+          <div className="absolute inset-x-0 bottom-0 flex max-h-[85dvh] flex-col overflow-hidden rounded-t-2xl border-t border-foreground/15 bg-surface shadow-2xl">
+            <CartPanel {...panelProps} onClose={onMobileClose} />
           </div>
         </ModalShell>
       )}

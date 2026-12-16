@@ -10,7 +10,7 @@ import { Loader } from "./Loader.jsx";
 import { toast } from "sonner";
 import api from "../../services/api.js";
 import { useBarcodeScanner } from "../hooks/useBarcodeScanner.js";
-import { hasPackSale, lineIdFor, packSizeOf, packTypeLabel, unitsEachOf, unitsInCartForProduct } from "../../utils/pack.js";
+import { hasPackSale, lineIdFor, packSizeOf, packTypeLabel, unitsEachOf } from "../../utils/pack.js";
 import { formatCatalogPrice } from "../../utils/price.js";
 import { ACCOUNT_METHOD_NAME } from "../constants.js";
 import { PaginationBar, paginate, byNameEs } from "./PaginationBar.jsx";
@@ -22,6 +22,8 @@ import { PromotionCard } from "./PromotionCard.jsx";
 import { SaleTicket } from "./SaleTicket.jsx";
 import { A4SaleDocument } from "./A4SaleDocument.jsx";
 import { PrintOptionsModal } from "./PrintOptionsModal.jsx";
+
+const cartAdditionToastId = "local-cart-addition";
 
 export function VentasView({ isCajaOpen, onAddTransaction, onSyncCaja, onOpenCaja, role, suggestedInitialCash = 0 }) {
   const [searchTerm, setSearchTerm] = useState("");
@@ -40,6 +42,7 @@ export function VentasView({ isCajaOpen, onAddTransaction, onSyncCaja, onOpenCaj
   const [completedSale, setCompletedSale] = useState(null);
   const [printJob, setPrintJob] = useState(null);
   const cartRef = useRef(cartItems);
+  const cartAdditionCount = useRef(0);
   const saleRequestKeyRef = useRef(null);
   cartRef.current = cartItems;
 
@@ -147,10 +150,11 @@ export function VentasView({ isCajaOpen, onAddTransaction, onSyncCaja, onOpenCaj
       return;
     }
 
+    const lastAdded = ++cartAdditionCount.current;
     const existing = prev.find((item) => item.lineId === lineId);
     const next = existing
       ? prev.map((item) => item.lineId === lineId
-        ? { ...item, quantity: item.quantity + 1, stock: product.stock }
+        ? { ...item, quantity: item.quantity + 1, stock: product.stock, lastAdded }
         : item)
       : [...prev, {
         lineId,
@@ -165,10 +169,11 @@ export function VentasView({ isCajaOpen, onAddTransaction, onSyncCaja, onOpenCaj
         packTypeName: product.packTypeName,
         stock: product.stock,
         quantity: 1,
+        lastAdded,
       }];
     cartRef.current = next;
     setCartItems(next);
-    toast.success(`${toastLabel} agregado`);
+    toast.success(`${toastLabel} agregado`, { id: cartAdditionToastId });
   }, []);
 
   const handleAddPromotion = useCallback((promotion) => {
@@ -181,8 +186,26 @@ export function VentasView({ isCajaOpen, onAddTransaction, onSyncCaja, onOpenCaj
     const insufficient = promotion.items.find((component) => Number(component.stock) - (requirements.get(component.productId) || 0) < Number(component.quantity));
     if (insufficient) return toast.error("Sin stock suficiente", { description: `No alcanza ${insufficient.name} para esta promoción.` });
     const lineId = `promocion-${promotion.id}`;
-    const next = previous.some((line) => line.lineId === lineId) ? previous.map((line) => line.lineId === lineId ? { ...line, quantity: line.quantity + 1, components: promotion.items } : line) : [...previous, { lineId, promotionId: promotion.id, name: promotion.name, price: Number(promotion.price), quantity: 1, saleMode: "promocion", components: promotion.items, compositionLabel: promotion.items.map((item) => `${item.quantity}× ${item.name}`).join(" · "), availableQuantity: promotion.availableQuantity }];
-    cartRef.current = next; setCartItems(next); toast.success(`${promotion.name} agregada`);
+    const lastAdded = ++cartAdditionCount.current;
+    const next = previous.some((line) => line.lineId === lineId)
+      ? previous.map((line) => line.lineId === lineId
+        ? { ...line, quantity: line.quantity + 1, components: promotion.items, lastAdded }
+        : line)
+      : [...previous, {
+        lineId,
+        promotionId: promotion.id,
+        name: promotion.name,
+        price: Number(promotion.price),
+        quantity: 1,
+        saleMode: "promocion",
+        components: promotion.items,
+        compositionLabel: promotion.items.map((item) => `${item.quantity}× ${item.name}`).join(" · "),
+        availableQuantity: promotion.availableQuantity,
+        lastAdded,
+      }];
+    cartRef.current = next;
+    setCartItems(next);
+    toast.success(`${promotion.name} agregada`, { id: cartAdditionToastId });
   }, []);
 
   const handleBarcodeScan = useCallback((code) => {
@@ -436,7 +459,13 @@ export function VentasView({ isCajaOpen, onAddTransaction, onSyncCaja, onOpenCaj
       {/* Botón flotante del carrito — solo móvil */}
       <div className="fixed bottom-20 right-4 md:hidden z-30">
         <button
-          onClick={() => setShowMobileCart(true)}
+          type="button"
+          aria-label="Abrir carrito"
+          aria-haspopup="dialog"
+          onClick={() => {
+            toast.dismiss(cartAdditionToastId);
+            setShowMobileCart(true);
+          }}
           className="bg-secondary hover:brightness-125 text-foreground h-14 px-5 rounded-full flex items-center gap-2.5 shadow-xl shadow-foreground/30 transition-all active:scale-95"
         >
           <ShoppingCart size={20} />
