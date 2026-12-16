@@ -10,6 +10,7 @@ import { WarehouseModal } from './WarehouseModal.jsx';
 import {WarehousePresentationEditor} from './WarehousePresentationEditor.jsx';
 import {WarehouseContainerSettings} from './WarehouseContainerSettings.jsx';
 import {WarehousePackTypes} from './WarehousePackTypes.jsx';
+import {WarehouseTachos} from './WarehouseTachos.jsx';
 import {WarehouseEmployeeStockView} from './WarehouseEmployeeStockView.jsx';
 import { WarehouseLiquidStockView } from './WarehouseLiquidStockView.jsx';
 import { CatalogEditor, CatalogOperationModal, catalogInput as input, catalogButton as button, catalogMoney as money, catalogNumber as number } from './WarehouseCatalogForms.jsx';
@@ -43,7 +44,8 @@ function mergeCatalogSave(previous,{entity,record,changes=[],balances}) {
 
  for(const [kind,key] of Object.entries(entities)){
   const stockChanges=changes.filter(change=>change.entity===kind).map(change=>({
-   id:change.id,version:change.version,[kind==='base'?'stock_qty':'stock_units']:change.after,
+   id:change.id,version:change.version,
+   ...(kind==='base'?{legacy_stock_qty:change.after,stock_qty:change.after+(previous.tachos??[]).filter(t=>t.base_id===change.id).reduce((total,t)=>total+t.stock_ml,0)}:{stock_units:change.after}),
    ...(kind==='presentation'?{initialStockPending:false}:{}),
   }));
   if(stockChanges.length)next[key]=mergeRows(next[key],stockChanges,false);
@@ -110,7 +112,7 @@ export function WarehouseCatalogPanel({employee=false,suppliesOnly=false,adminis
  };
  const applySave=result=>{
   invalidateLoad();
-  if(!result||result.refreshCatalog)return load();
+  if(!result||result.refreshCatalog||result.entity==='base'&&(data.tachos??[]).some(t=>t.base_id===result.record?.id))return load();
   setData(previous=>mergeCatalogSave(previous,result));
  };
  const afterSave=async result=>{
@@ -134,12 +136,17 @@ export function WarehouseCatalogPanel({employee=false,suppliesOnly=false,adminis
  const importAction=async apply=>{if(busy)return;setBusy(true);try{const payload=JSON.parse(importForm.text);if(apply){await api.post('/warehouse/catalog/import/apply',{...payload,previewToken:importForm.preview.token,resolutions:importForm.resolutions});setImportForm(null);await load();toast.success('Importación aplicada.');}else setImportForm(f=>({...f,preview:null}));if(!apply){const preview=(await api.post('/warehouse/catalog/import/preview',payload)).data;setImportForm(f=>({...f,preview,pending:false}));}}catch(e){toast.error(e.response?.data?.message||e.message||'No se pudo importar.');}finally{setBusy(false);}};
  if(!data)return <div className={card}>{error||'Cargando catálogo…'}{error&&<button className={button} onClick={load}>Reintentar</button>}</div>;
  return <section className="space-y-5">
-  {!management&&!employee&&<div className="flex flex-wrap items-center gap-2">
+  {!management&&<nav className="flex gap-2" aria-label="Inventario de Stock">
+   {[['packaged','Envasados'],['tachos','Tachos']].map(([key,label])=><button type="button" key={key} aria-pressed={tab===key}
+    className={button+(tab===key?' bg-primary text-white':' bg-surface')} onClick={()=>setTab(key)}>{label}</button>)}
+  </nav>}
+  {tab==='tachos'&&<WarehouseTachos data={data} employee={employee} onEdit={setEditor} onOperation={setOperation} onRefresh={()=>applySave()}/>}
+  {!management&&tab==='packaged'&&!employee&&<div className="flex flex-wrap items-center gap-2">
    <button type="button" onClick={()=>setEditor({entity:'presentation'})} className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"><Plus size={18} aria-hidden="true"/>Agregar producto</button>
    <button type="button" className={button+' inline-flex items-center gap-2 bg-surface'} onClick={()=>setCatalogModal('containers')}><Package size={17} aria-hidden="true"/>Envases</button>
    <button type="button" className={button+' inline-flex items-center gap-2 bg-surface'} onClick={()=>setCatalogModal('pack-types')}><Boxes size={17} aria-hidden="true"/>Tipos de bulto</button>
   </div>}
-  {!management&&<><div className="relative"><Search size={20} aria-hidden="true" className="absolute left-4 top-1/2 -translate-y-1/2 text-foreground/50"/><Input type="search" aria-label="Buscar producto por nombre o código" placeholder="Buscar producto por nombre o código..." className="w-full bg-surface rounded-xl border border-foreground/15 pl-12 pr-4 py-3.5 font-medium outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" value={search} onChange={e=>setSearch(e.target.value)}/></div><nav className="flex flex-wrap gap-2" aria-label="Categorías de productos">{['',...categories].map(name=><button type="button" key={name} aria-pressed={activeCategory===name} onClick={()=>setCategory(name)} className={'px-4 py-2 rounded-xl font-bold text-sm border transition-colors focus:outline-none focus:ring-2 focus:ring-primary/30 '+(activeCategory===name?'bg-primary text-white border-primary':'bg-surface text-foreground border-foreground/15 hover:bg-primary/10')}>{name||'Todas'}</button>)}</nav></>}
+  {!management&&tab==='packaged'&&<><div className="relative"><Search size={20} aria-hidden="true" className="absolute left-4 top-1/2 -translate-y-1/2 text-foreground/50"/><Input type="search" aria-label="Buscar producto por nombre o código" placeholder="Buscar producto por nombre o código..." className="w-full bg-surface rounded-xl border border-foreground/15 pl-12 pr-4 py-3.5 font-medium outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" value={search} onChange={e=>setSearch(e.target.value)}/></div><nav className="flex flex-wrap gap-2" aria-label="Categorías de productos">{['',...categories].map(name=><button type="button" key={name} aria-pressed={activeCategory===name} onClick={()=>setCategory(name)} className={'px-4 py-2 rounded-xl font-bold text-sm border transition-colors focus:outline-none focus:ring-2 focus:ring-primary/30 '+(activeCategory===name?'bg-primary text-white border-primary':'bg-surface text-foreground border-foreground/15 hover:bg-primary/10')}>{name||'Todas'}</button>)}</nav></>}
   {management&&administration&&<><h2 className="text-xl font-black">Herramientas administrativas del catálogo</h2><nav className="flex flex-wrap gap-2" aria-label="Herramientas administrativas">{[['bulk','Productos base y granel'],['movements','Movimientos'],['legacy','Inventario histórico'],['import','Conciliación e importación']].map(([value,label])=><button type="button" key={value} className={button+(tab===value?' bg-primary text-white':'')} onClick={()=>{setTab(value);if(value==='import')loadReference();}}>{label}</button>)}</nav></>}
   {error&&<p role="alert" className="text-red-600">{error}<button type="button" onClick={load} className={button+' ml-2'}>Reintentar</button></p>}
   {management&&!suppliesOnly&&<div className="flex flex-wrap gap-2">{<><button type="button" className={button} onClick={()=>setEditor({entity:'base'})}>Nuevo producto base</button><button type="button" className={button} onClick={()=>setEditor({entity:'presentation'})}>Nueva presentación</button>{tab==='import'&&<button type="button" className={button} disabled={busy} onClick={loadReference}>Abrir conciliación</button>}</>}</div>}

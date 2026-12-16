@@ -1,4 +1,6 @@
 import {warehouseProductionTasksMigration} from './warehouseProductionTasksMigration.js';
+import {warehouseTachosMigration} from './warehouseTachosMigration.js';
+import {warehouseTachoMinimumMigration} from './warehouseTachoMinimumMigration.js';
 import { warehouseCatalogMigration } from './warehouseCatalogMigration.js';
 import { warehouseStockEditorMigration } from './warehouseStockEditorMigration.js';
 import { warehouseOperationalStatusMigration } from './warehouseOperationalStatusMigration.js';
@@ -473,7 +475,7 @@ const migrations = [
 ];
 
 import { functionalUpdateMigration } from './functionalUpdateMigration.js';
-migrations.push(warehouseFinanceMigration, warehouseSettingsMigration, warehouseLiquidsMigration, warehouseStockOptionsMigration, warehouseExpenseStatesMigration, localExpenseStatesMigration, localPartialPaymentsMigration, functionalUpdateMigration, warehouseOperationalStatusMigration, warehouseCatalogMigration, warehouseProductionTasksMigration, warehouseStockEditorMigration);
+migrations.push(warehouseFinanceMigration, warehouseSettingsMigration, warehouseLiquidsMigration, warehouseStockOptionsMigration, warehouseExpenseStatesMigration, localExpenseStatesMigration, localPartialPaymentsMigration, functionalUpdateMigration, warehouseOperationalStatusMigration, warehouseCatalogMigration, warehouseProductionTasksMigration, warehouseStockEditorMigration, warehouseTachosMigration, warehouseTachoMinimumMigration);
 
 function quoteIdentifier(identifier) {
   return `"${String(identifier).replaceAll('"', '""')}"`;

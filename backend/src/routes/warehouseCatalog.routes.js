@@ -5,13 +5,17 @@ import { warehouseProfitability, warehouseCommercialHistory, WarehouseRemitServi
 import { runWarehouseTransaction } from '../services/warehouseTransaction.js';
 import { sendControllerError } from '../controllers/controllerError.js';
 import { requireRole } from '../middleware/role.middleware.js';
+import { WarehouseTachosService as tachos } from '../services/warehouseTachos.service.js';
 const router=Router(),admin=requireRole('admin');
 const action=fn=>async(req,res)=>{try{res.set('Cache-Control','no-store').json(await fn(req));}catch(e){sendControllerError(res,e);}};
 router.get('/',action(async r=>{const data=await service.list(r.businessUnit);return r.user.role==='EMPLEADO_GALPON'?operationalCatalog(data):data;}));
 router.get('/operations',action(r=>service.operations(r.businessUnit,r.query)));
+router.post('/tachos',admin,action(r=>tachos.save(r.businessUnit,r.body,r.user.id)));
+router.put('/tachos/:id',admin,action(r=>tachos.save(r.businessUnit,r.body,r.user.id,r.params.id)));
+router.get('/tachos/:id/history',action(r=>tachos.history(r.businessUnit,r.params.id,r.query)));
 router.post('/operations',action(r=>{
- if(r.user.role==='EMPLEADO_GALPON'&&Object.keys(r.body).some(k=>!['kind','reason','occurredAt','idempotencyKey','baseId','presentationId','supplyId','units','quantity','lines','loss','expectedVersion','orderId'].includes(k)))throw {status:403,message:'Sólo se admiten datos operativos.'};
- if(r.user.role==='EMPLEADO_GALPON'&&r.body.lines?.some(line=>Object.keys(line).some(k=>!['presentationId','units','expectedVersion'].includes(k))))throw {status:403,message:'Sólo se admiten cantidades operativas.'};
+ if(r.user.role==='EMPLEADO_GALPON'&&Object.keys(r.body).some(k=>!['kind','reason','occurredAt','idempotencyKey','baseId','presentationId','supplyId','units','quantity','lines','loss','expectedVersion','orderId','tachoId','expectedTachoVersion','tachoVersions','lossTachoId'].includes(k)))throw {status:403,message:'Sólo se admiten datos operativos.'};
+ if(r.user.role==='EMPLEADO_GALPON'&&Array.isArray(r.body.lines)&&r.body.lines.some(line=>!line||Object.keys(line).some(k=>!['presentationId','units','expectedVersion'].includes(k))))throw {status:403,message:'Sólo se admiten cantidades operativas.'};
  return service.operate(r.businessUnit,r.body,r.user.id,r.user.role==='EMPLEADO_GALPON');
 }));
 router.post('/cost-preview',admin,action(r=>service.costPreview(r.businessUnit,r.body)));

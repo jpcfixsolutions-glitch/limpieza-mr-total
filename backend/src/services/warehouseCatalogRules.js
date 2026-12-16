@@ -14,8 +14,14 @@ export function moneyCents(value, nullable = true) {
   return cents;
 }
 export function stockQuantity(value, unit = 'L') {
-  const n = Number(value), factor = unit === 'L' ? 1000 : 1, result = Math.round(n * factor);
-  if (!['string','number'].includes(typeof value) || value === '' || !Number.isFinite(n) || n < 0 || !Number.isSafeInteger(result) || Math.abs(n * factor - result) > 1e-6) catalogFail('Cantidad inválida: litros con hasta tres decimales o unidades enteras.');
+  if (unit !== 'L') return integer(value, 'Cantidad');
+  const raw = ['string','number'].includes(typeof value) ? String(value).trim() : '';
+  if (!/^(?:\d+(?:[.,]\d{1,3})?|[.,]\d{1,3})$/.test(raw)) {
+    catalogFail('Indicá los litros con hasta tres decimales (coma o punto).');
+  }
+  const [whole, fraction = ''] = raw.split(/[.,]/);
+  const result = Number((whole || '0') + fraction.padEnd(3, '0'));
+  if (!Number.isSafeInteger(result)) catalogFail('La cantidad excede el límite permitido.');
   return result;
 }
 export function safeProduct(a,b) { const n=a*b;if(!Number.isSafeInteger(n))catalogFail('La cantidad excede el límite permitido.');return n; }

@@ -184,7 +184,7 @@ export const WarehouseService = {
       const week = activityPeriod("week",today);
       return {
         orders: orders.map((order) => ({ ...order, items: allocations[order.id] || order.items })),
-        products: inventory, customers: customerList, ...(includeProduction?{production,planning,packaging:calculateWarehousePackaging(production,commercial.bases,commercial.presentations)}:{}), ...(preview ? { preview } : {}),
+        products: inventory, customers: customerList, ...(includeProduction?{production,planning,packaging:calculateWarehousePackaging(production,commercial.bases,commercial.presentations,planning)}:{}), ...(preview ? { preview } : {}),
         week,
         counts: {
           soldWeek: orders.filter(order=>order.status==="delivered" && order.deliveredAt?.slice(0,10)>=week.start && order.deliveredAt?.slice(0,10)<week.end).length,

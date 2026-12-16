@@ -73,6 +73,7 @@ before(async () => {
   await client.batch(warehouseCatalogMigration.statements,'write');
   await client.batch((await import('../db/warehouseStockEditorMigration.js')).warehouseStockEditorMigration.statements,'write');
   await client.batch((await import('../db/warehouseProductionTasksMigration.js')).warehouseProductionTasksMigration.statements,'write');
+  await client.batch((await import('../db/warehouseTachosMigration.js')).warehouseTachosMigration.statements,'write');
   const { warehouseStockOptionsMigration } = await import("../db/warehouseStockOptionsMigration.js");
   await client.batch(warehouseStockOptionsMigration.statements,"write");
   for (const name of ["Tacho","Tarro","Bidón"]) await client.execute({sql:"INSERT INTO warehouse_stock_options(business_unit_id,type,name,name_key) VALUES(2,'container-type',?,?)",args:[name,name.toLowerCase()]});

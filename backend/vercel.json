@@ -1,6 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "express",
+  "git": {
+    "deploymentEnabled": {
+      "codex/tachos-galpon": false
+    }
+  },
   "installCommand": "pnpm install --frozen-lockfile",
   "buildCommand": null
 }

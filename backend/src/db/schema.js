@@ -595,6 +595,22 @@ export const warehouseOrderAudit = sqliteTable('warehouse_order_audit', {
 export const warehouseBases=sqliteTable('warehouse_bases',{
  id:integer('id').primaryKey({autoIncrement:true}),name:text('name').notNull(),category:text('category').notNull().default(''),variety:text('variety').notNull().default(''),description:text('description').notNull().default(''),unit:text('unit').notNull(),mode:text('mode').notNull(),stockQty:integer('stock_qty').notNull().default(0),minQty:integer('min_qty').notNull().default(0),rawCostCents:integer('raw_cost_cents'),active:integer('active').notNull().default(1),version:integer('version').notNull().default(0),createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull(),
 });
+export const warehouseTachos = sqliteTable('warehouse_tachos', {
+ id:integer('id').primaryKey({autoIncrement:true}),baseId:integer('base_id').notNull().references(()=>warehouseBases.id),
+ name:text('name').notNull(),capacityMl:integer('capacity_ml').notNull(),stockMl:integer('stock_ml').notNull().default(0),
+ minStockMl:integer('min_stock_ml').notNull().default(0),
+ active:integer('active').notNull().default(1),version:integer('version').notNull().default(0),
+ createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull(),
+});
+export const warehouseTachoMovements = sqliteTable('warehouse_tacho_movements', {
+ id:integer('id').primaryKey({autoIncrement:true}),tachoId:integer('tacho_id').notNull().references(()=>warehouseTachos.id),
+ baseId:integer('base_id').notNull().references(()=>warehouseBases.id),userId:integer('user_id').references(()=>users.id,{onDelete:'set null'}),
+ occurredAt:text('occurred_at').notNull(),kind:text('kind').notNull(),reason:text('reason').notNull(),quantityMl:integer('quantity_ml').notNull(),
+ beforeMl:integer('before_ml').notNull(),afterMl:integer('after_ml').notNull(),detailsJson:text('details_json').notNull().default('[]'),
+});
+export const warehouseStockRequests = sqliteTable('warehouse_stock_requests', {
+ key:text('key').primaryKey(),requestJson:text('request_json').notNull(),resultJson:text('result_json').notNull(),
+});
 export const warehouseSupplies=sqliteTable('warehouse_supplies',{
  id:integer('id').primaryKey({autoIncrement:true}),name:text('name').notNull(),kind:text('kind').notNull(),capacityMl:integer('capacity_ml').notNull().default(0),model:text('model').notNull().default(''),costCents:integer('cost_cents'),trackStock:integer('track_stock').notNull().default(0),stockUnits:integer('stock_units').notNull().default(0),active:integer('active').notNull().default(1),version:integer('version').notNull().default(0),updatedAt:text('updated_at').notNull(),
 });
@@ -602,10 +618,12 @@ export const warehouseCatalogPackTypes=sqliteTable('warehouse_catalog_pack_types
  id:integer('id').primaryKey({autoIncrement:true}),businessUnitId:integer('business_unit_id').notNull().references(()=>businessUnits.id),name:text('name').notNull(),nameKey:text('name_key').notNull(),active:integer('active').notNull().default(1),version:integer('version').notNull().default(0),
 },t=>[unique().on(t.businessUnitId,t.nameKey)]);
 export const warehousePresentations=sqliteTable('warehouse_presentations',{
+ tachoId:integer('tacho_id').references(()=>warehouseTachos.id),
  packTypeId:integer('pack_type_id').references(()=>warehouseCatalogPackTypes.id),categoryOverride:text('category_override'),barcodeAliases:text('barcode_aliases').notNull().default('[]'),createKey:text('create_key'),
  id:integer('id').primaryKey({autoIncrement:true}),baseId:integer('base_id').notNull().references(()=>warehouseBases.id),name:text('name').notNull(),code:text('code').notNull().default(''),barcode:text('barcode'),quantityPerUnit:integer('quantity_per_unit').notNull(),packUnits:integer('pack_units').notNull(),stockUnits:integer('stock_units').notNull().default(0),minUnits:integer('min_units').notNull().default(0),costConfig:text('cost_config').notNull().default('{}'),retailCents:integer('retail_cents'),targetBps:integer('target_bps').notNull().default(0),priceLevels:text('price_levels').notNull().default('[]'),referenceJson:text('reference_json'),active:integer('active').notNull().default(1),version:integer('version').notNull().default(0),createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull(),
 },t=>[index('warehouse_presentations_base').on(t.baseId),index('warehouse_presentations_code').on(t.code),index('warehouse_presentations_barcode').on(t.barcode)]);
 export const warehouseCatalogOperations=sqliteTable('warehouse_catalog_operations',{
+ resultJson:text('result_json'),
  id:integer('id').primaryKey({autoIncrement:true}),operation:text('operation').notNull(),baseId:integer('base_id').references(()=>warehouseBases.id),userId:integer('user_id').references(()=>users.id,{onDelete:'set null'}),occurredAt:text('occurred_at').notNull(),reason:text('reason').notNull(),requestJson:text('request_json').notNull(),snapshotJson:text('snapshot_json').notNull(),idempotencyKey:text('idempotency_key').notNull().unique(),
 },t=>[index('warehouse_catalog_operations_date').on(t.occurredAt,t.id)]);
 export const warehouseCatalogAudit=sqliteTable('warehouse_catalog_audit',{
@@ -619,6 +637,7 @@ export const warehouseCatalogImports=sqliteTable('warehouse_catalog_imports',{
 });
 
 export const warehouseProductionTasks=sqliteTable('warehouse_production_tasks',{
+ tachoId:integer('tacho_id').references(()=>warehouseTachos.id),
  id:integer('id').primaryKey({autoIncrement:true}),businessUnitId:integer('business_unit_id').notNull().references(()=>businessUnits.id),kind:text('kind').notNull(),origin:text('origin').notNull(),baseId:integer('base_id').notNull().references(()=>warehouseBases.id),presentationId:integer('presentation_id').references(()=>warehousePresentations.id),targetQty:integer('target_qty').notNull(),originalQty:integer('original_qty').notNull(),completedQty:integer('completed_qty').notNull().default(0),status:text('status').notNull(),assignable:integer('assignable').notNull().default(1),notes:text('notes').notNull().default(''),sourcesJson:text('sources_json').notNull().default('[]'),activeKey:text('active_key').unique(),idempotencyKey:text('idempotency_key').unique(),version:integer('version').notNull().default(0),requestedAt:text('requested_at').notNull(),createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull(),userId:integer('user_id').references(()=>users.id,{onDelete:'set null'}),
 });
 export const warehouseProductionEvents=sqliteTable('warehouse_production_events',{

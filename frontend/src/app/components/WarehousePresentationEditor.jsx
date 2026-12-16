@@ -6,6 +6,8 @@ import {costComponents as components, previewEditorCost} from '../../utils/wareh
 import {Input, Form} from './FormControls.jsx';
 import {WarehouseModal} from './WarehouseModal.jsx';
 import {catalogInput, catalogButton as button, catalogMoney as money} from './WarehouseCatalogForms.jsx';
+import {catalogNumber as number} from './WarehouseCatalogForms.jsx';
+import {litersToMl} from '../../utils/warehouseVolume.js';
 
 const panel = 'min-w-0 rounded-2xl border border-foreground/12 bg-background/55 p-3 sm:p-4';
 const grid = 'grid gap-3 sm:grid-cols-2';
@@ -58,7 +60,7 @@ export function WarehousePresentationEditor({record, data, initialCategory, onCl
     minStock:record?.min_units ?? 0, unit:record?.unit ?? 'u', volume:record?.capacityPending && record.unit === 'L' ? '' :
       record ? record.quantity_per_unit / (record.unit === 'L' ? 1000 : 1) : 1,
     packTypeId:record?.pack_type_id ?? '', packUnits:record?.pack_units ?? 1,
-    baseId:record?.base_id ?? '', usesFormula:record?.mode === 'bulk', active:record ? !!record.active : true,
+    baseId:record?.base_id ?? '', tachoId:record?.tacho_id??'', initialUnits:'', usesFormula:record?.mode === 'bulk', active:record ? !!record.active : true,
     costs:Object.fromEntries(components.map(([key]) => [key, initialComponent(key, record)])),
     retail:priceDraft(record?.retail_cents),
     levels:(record?.price_levels ?? []).filter(level => level.active !== false).map(level => ({
@@ -84,6 +86,14 @@ export function WarehousePresentationEditor({record, data, initialCategory, onCl
     : form.usesFormula && Boolean(selectedBase);
   const sizeLocked = Boolean(record?.stock_units);
   const liters = form.unit === 'L';
+  const needsTacho = form.usesFormula && liters;
+  const tachos = (data.tachos??[]).filter(t=>t.base_id===selectedBase?.id && (t.active||t.id===record?.tacho_id));
+  const tacho = tachos.find(t=>t.id===Number(form.tachoId));
+  const volumeMl = litersToMl(form.volume);
+  const initialUnits = Number(form.initialUnits);
+  const consumedMl = volumeMl * initialUnits;
+  const validInitial = /^\d+$/.test(form.initialUnits) && Number.isSafeInteger(initialUnits) && initialUnits>0;
+  const previewPackaging = needsTacho && tacho && validInitial && volumeMl>0 && Number.isSafeInteger(consumedMl);
   const categoryOptions = [...new Set([...(data.categoryOptions ?? data.categories), record?.category, selectedBase?.category].filter(Boolean))];
   const currentContainer = form.costs.container;
   const containerValue = currentContainer.supplyId || (currentContainer.amountCents === 0 ? 'none'
@@ -105,7 +115,9 @@ export function WarehousePresentationEditor({record, data, initialCategory, onCl
     requestAnimationFrame(() => formRef.current?.querySelector('#'+Object.keys(issues)[0])?.focus());
   };
 
-  async function save() {
+  async function save(event) {
+    if (busy) return;
+    const addInitial = !record && event.nativeEvent.submitter?.value==='initial';
     setError('');
     const issues = {};
     const thresholds = new Set(), names = new Set();
@@ -145,6 +157,11 @@ export function WarehousePresentationEditor({record, data, initialCategory, onCl
       }
     }
     if (!form.name.trim()) issues['product-name'] = 'Ingresá el nombre del producto.';
+    if (liters && !preserveCapacity && !volumeMl) issues['product-volume'] = 'Ingresá un contenido positivo con hasta tres decimales.';
+    if (needsTacho && ((!record && !tacho)||form.active&&tacho&&!tacho.active)) issues['product-tacho'] = 'Seleccioná un tacho activo de la fórmula.';
+    if (addInitial && !validInitial) issues['product-initial-units'] = 'Ingresá un número entero positivo de unidades.';
+    if (addInitial && needsTacho && !previewPackaging && !issues['product-tacho'] && !issues['product-volume']) issues['product-initial-units'] = 'La cantidad supera el límite permitido.';
+    if (addInitial && previewPackaging && consumedMl>tacho.stock_ml) issues['product-initial-units'] = `Hay ${number(tacho.stock_ml/1000)} L y faltan ${number((consumedMl-tacho.stock_ml)/1000)} L.`;
     if (Object.keys(issues).length) return reject(issues);
     setBusy(true);
     try {
@@ -156,10 +173,13 @@ export function WarehousePresentationEditor({record, data, initialCategory, onCl
         packTypeId:form.packTypeId, active:form.active, expectedVersion:record?.version,
         retailPrice:asPesos(retail), marginBps, priceLevels, fixedConversions:form.conversions,
         ...(record ? {} : {createKey:createKey.current}),
+        ...(needsTacho ? {tachoId:form.tachoId||null} : {}),
+        ...(addInitial && needsTacho ? {initialPackaging:{units:initialUnits,expectedTachoVersion:tacho.version}} : {}),
+        ...(addInitial && !form.usesFormula ? {initialReceipt:initialUnits} : {}),
       };
       const response = record ? await api.put('/warehouse/catalog/presentation/'+record.id, body)
         : await api.post('/warehouse/catalog/presentation', body);
-      await onSaved({entity:'presentation', record:response.data, refreshCatalog:!response.data.affectedPresentations?.length});
+      await onSaved({entity:'presentation', record:response.data, refreshCatalog:response.data.refreshCatalog||!response.data.affectedPresentations?.length});
     } catch (e) {
       const message = e.response?.data?.message || 'No se pudo guardar el producto. Podés reintentar con los datos ingresados.';
       if (message.includes('capacidad del envase') || message.includes('tipo requerido')) reject({'cost-container':message});
@@ -215,9 +235,6 @@ export function WarehousePresentationEditor({record, data, initialCategory, onCl
                   <option value="L">Litros</option><option value="u">Unidades</option>
                 </select>
               </Field>
-              <Field id="product-volume" label={liters ? 'Contenido por unidad (L)' : 'Unidades por presentación'} {...integerProps}
-                min={liters ? '0.001' : 1} step={liters ? '0.001' : 1} required={!preserveCapacity} disabled={sizeLocked&&!record.capacityPending}
-                value={form.volume} error={fieldErrors['product-volume']} onChange={e => set('volume',e.target.value)}/>
               <Field id="product-min-stock" label="Stock mínimo en unidades" {...integerProps} min={0} required
                 value={form.minStock} onChange={e => set('minStock',e.target.value)}/>
               {record && <label className="flex gap-2 items-center self-end pb-2 text-sm font-bold">
@@ -226,26 +243,47 @@ export function WarehousePresentationEditor({record, data, initialCategory, onCl
             </div>
             {record?.capacityPending && (preserveCapacity||!liters) && <p className={muted+' mt-2'}>Capacidad en litros pendiente de confirmar.</p>}
             {(!record || form.usesFormula || record?.bulkLinkPending) && <div className="space-y-2 border-t border-foreground/12 mt-4 pt-3">
-              <h4 className="font-bold text-sm">Operación a granel</h4>
+              <h4 className="font-bold text-sm">Elaboración propia</h4>
               {!record && <label className="flex items-center gap-2 text-sm">
                 <Input type="checkbox" checked={form.usesFormula} onChange={e => setForm(previous => ({
-                  ...previous, usesFormula:e.target.checked, baseId:'',
-                }))}/> Vincular a una fórmula de granel
+                  ...previous, usesFormula:e.target.checked, baseId:'', tachoId:'', initialUnits:'',
+                }))}/> Vincular a una fórmula
               </label>}
               {form.usesFormula && <Field id="product-formula" label="Fórmula">
                 <select id="product-formula" required disabled={!!record} className={input} value={form.baseId} onChange={e => {
                   const base = formulas.find(item => item.id === Number(e.target.value));
-                  setForm(previous => ({...previous, baseId:e.target.value, unit:base?.unit ?? previous.unit,
+                  setForm(previous => ({...previous, baseId:e.target.value, tachoId:'', unit:base?.unit ?? previous.unit,
                     volume:base?.unit === previous.unit ? previous.volume : base?.unit === 'L' ? '' : 1,
                     category:previous.category || base?.category || '',
                   }));
                 }}>
                   <option value="">Seleccioná una fórmula</option>
                   {formulas.map(base => <option key={base.id} value={base.id}>{[base.name,base.variety].filter(Boolean).join(' · ')}</option>)}
-                  {!record && <option value="new">Crear fórmula para este producto</option>}
+                  {!record && !liters && <option value="new">Crear fórmula para este producto</option>}
                 </select>
               </Field>}
               {record?.bulkLinkPending && <p className={muted}>Vínculo a granel pendiente. La fórmula se configura desde el producto base.</p>}
+            </div>}
+            <div className={`${grid} mt-3`}>
+              {needsTacho && <Field id="product-tacho" label="Tacho de origen" error={fieldErrors['product-tacho']}>
+                <select id="product-tacho" className={input} value={form.tachoId} onChange={e=>set('tachoId',e.target.value)}>
+                  <option value="">{record?.tachoPending?'Pendiente de configurar':'Seleccioná un tacho'}</option>
+                  {tachos.map(t=><option key={t.id} value={t.id} disabled={!t.active}>{t.name} · {number(t.stock_ml/1000)} L{t.active?'':' · Archivado'}</option>)}
+                </select>
+                {!tachos.some(t=>t.active) && <p className={muted}>Creá un tacho de la fórmula desde Stock → Tachos.</p>}
+              </Field>}
+              <Field id="product-volume" label={liters ? 'Contenido por unidad (L)' : 'Unidades por presentación'}
+                {...(liters?{type:'text',inputMode:'decimal'}:{...integerProps,min:1,step:1})} required={!preserveCapacity} disabled={sizeLocked&&!record.capacityPending}
+                value={form.volume} error={fieldErrors['product-volume']} onChange={e => set('volume',e.target.value)}/>
+            </div>
+            {!record && (needsTacho||!form.usesFormula) && <div className="mt-4 space-y-2">
+              <Field id="product-initial-units" label={needsTacho?'Unidades recién elaboradas':'Unidades de mercadería comprada'}
+                {...integerProps} min={1} value={form.initialUnits} error={fieldErrors['product-initial-units']} onChange={e=>set('initialUnits',e.target.value)}/>
+              {previewPackaging && <p aria-live="polite" className="rounded-xl bg-primary/5 p-3 text-sm font-bold">
+                +{number(initialUnits)} unidades al stock · Consumo {number(consumedMl/1000)} L · {consumedMl>tacho.stock_ml
+                  ? `Hay ${number(tacho.stock_ml/1000)} L y faltan ${number((consumedMl-tacho.stock_ml)/1000)} L.`
+                  : `Saldo restante ${number((tacho.stock_ml-consumedMl)/1000)} L.`}
+              </p>}
             </div>}
           </section>
           <section className={panel} aria-labelledby="warehouse-product-pack">
@@ -358,9 +396,11 @@ export function WarehousePresentationEditor({record, data, initialCategory, onCl
       </div>
       <div className="sticky bottom-0 z-10 border-t border-foreground/15 bg-surface px-4 py-3 sm:px-6">
         {error && <p role="alert" className="mb-2 text-sm text-red-700 dark:text-red-300">{error}</p>}
-        <div className="flex justify-end gap-2">
-          <button type="button" className={button} onClick={onClose}>Cancelar</button>
-          <button type="submit" className={button+' border-primary bg-primary px-5 text-white'}>{busy ? 'Guardando…' : 'Guardar'}</button>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className={button} onClick={onClose} disabled={busy}>Cancelar</button>
+          {!record && form.initialUnits!=='' && (needsTacho||!form.usesFormula) && <button type="submit" value="initial" disabled={busy}
+            className={button+' border-primary bg-primary px-5 text-white'}>{busy?'Guardando…':needsTacho?'Guardar y envasar':'Guardar e ingresar'}</button>}
+          <button type="submit" value="save" disabled={busy} className={button+(!form.initialUnits||record?' border-primary bg-primary px-5 text-white':'')}>{busy?'Guardando…':record?'Guardar':'Guardar con stock cero'}</button>
         </div>
       </div>
     </Form></div>

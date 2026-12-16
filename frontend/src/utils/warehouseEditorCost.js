@@ -1,3 +1,5 @@
+import {litersToMl} from './warehouseVolume.js';
+
 export const costComponents = [
   ['raw', 'Materia prima'],
   ['container', 'Envase'],
@@ -16,11 +18,9 @@ function roundedCost(cents, quantity, divisor = 1) {
 // this calculation against the server's compositionCost for both cost formats.
 export function previewEditorCost({costs, unit, volume, packUnits, base, supplies, storedQuantity, original}) {
   const factor = unit === 'L' ? 1000 : 1;
-  const scaledQuantity = Number(volume) * factor;
-  const quantity = storedQuantity ?? Math.round(scaledQuantity);
+  const quantity = storedQuantity ?? (unit === 'L' ? litersToMl(volume) : Number(volume));
   const pack = Number(packUnits);
-  if (!Number.isSafeInteger(quantity) || quantity < 1 || !Number.isSafeInteger(pack) || pack < 1 ||
-      (storedQuantity == null && Math.abs(quantity - scaledQuantity) > 1e-6)) return null;
+  if (!Number.isSafeInteger(quantity) || quantity < 1 || !Number.isSafeInteger(pack) || pack < 1) return null;
 
   const components = {};
   let error = '';

@@ -1,7 +1,7 @@
 // No hay reservas formales: el stock físico se descuenta al despachar.
 // Preparación y Listo mantienen su demanda hasta el descuento al despachar.
 // La asignación FIFO es informativa; no modifica ni reserva existencias.
-export function calculateWarehousePackaging(production, bases, presentations) {
+export function calculateWarehousePackaging(production, bases, presentations, planning = null) {
   const byBase = new Map(bases.map(base => [base.id, base]));
   const byPresentation = new Map(presentations.map(p => [`presentation:${p.id}`, p]));
   const remaining = new Map(bases.map(base => [base.id, base.stock_qty]));
@@ -9,11 +9,13 @@ export function calculateWarehousePackaging(production, bases, presentations) {
     .flatMap(item => {
       const p = byPresentation.get(item.productId), base = p && byBase.get(p.base_id);
       if (!base || item.toProduce <= 0) return [];
-      const requiredQty = item.toProduce * p.quantity_per_unit;
-      const assignedBulk = base.mode === 'bulk' ? Math.min(requiredQty, remaining.get(base.id)) : 0;
-      remaining.set(base.id, remaining.get(base.id) - assignedBulk);
-      return [{presentationId:p.id,productName:p.name,baseId:base.id,baseName:[base.name,base.variety].filter(Boolean).join(' '),
-        toPackage:item.toProduce,requiredQty,availableBulk:base.stock_qty,assignedBulk,
+      const planned = planning?.packaging.find(row=>row.presentationId===p.id);
+      const requiredQty = planned?.requiredBulk ?? item.toProduce * p.quantity_per_unit;
+      const availableBulk = p.tacho_id ? planning?.tachos.find(t=>t.tachoId===p.tacho_id)?.stockQty??0 : base.legacy_stock_qty??base.stock_qty;
+      const assignedBulk = planned?.assignedBulk ?? (base.mode === 'bulk' && !planning ? Math.min(requiredQty, remaining.get(base.id)) : 0);
+      if(!planning)remaining.set(base.id, remaining.get(base.id) - assignedBulk);
+      return [{presentationId:p.id,productName:p.name,baseId:base.id,tachoId:p.tacho_id,baseName:[base.name,base.variety].filter(Boolean).join(' '),
+        toPackage:planned?.quantity??item.toProduce,requiredQty,availableBulk,assignedBulk,
         toProduceQty:base.mode==='bulk'?requiredQty-assignedBulk:0,toReceive:base.mode==='purchased'?item.toProduce:0,
         unit:base.unit,mode:base.mode,oldestOrderAt:item.oldestOrderAt}];
     });
