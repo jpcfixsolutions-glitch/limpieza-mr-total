@@ -169,11 +169,11 @@ button:disabled {
     page: thermal;
     display: block;
     box-sizing: border-box;
-    /* Papel de 58 mm: hasta 48 mm imprimibles, con 2 mm de margen interno
-       por lado incluso si el driver ya descuenta los márgenes físicos. */
+    /* El origen del área imprimible lo fija el controlador. Centramos el
+       contenido dentro de los 48 mm útiles desde ese origen. */
     width: 100%;
     max-width: 48mm;
-    margin: 0 auto;
+    margin: 0;
     padding: 2mm;
     background: #fff;
     color: #000;
@@ -194,6 +194,7 @@ button:disabled {
   .sale-ticket__logo {
     display: block;
     width: 30mm;
+    max-width: 100%;
     max-height: 20mm;
     object-fit: contain;
     margin: 0 auto 2mm;
@@ -238,7 +239,7 @@ button:disabled {
   .sale-ticket__item-name {
     display: flex;
     justify-content: space-between;
-    gap: 3mm;
+    gap: 2mm;
   }
 
   .sale-ticket__item-name strong {
@@ -248,42 +249,28 @@ button:disabled {
   .sale-ticket__item-name span {
     font-size: 8px;
     text-align: right;
-    flex: 0 0 16mm;
+    flex: 0 0 auto;
+    max-width: 38%;
   }
 
-  .sale-ticket__item-detail,
-  .sale-ticket__totals > div,
-  .sale-ticket__payments > div {
+  :is(.sale-ticket__item-detail, .sale-ticket__totals > div, .sale-ticket__payments > div) {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
-    gap: 3mm;
+    gap: 0.5mm 2mm;
+    break-inside: avoid;
   }
 
-  .sale-ticket__item-detail > :first-child,
-  .sale-ticket__totals > div > :first-child,
-  .sale-ticket__payments > div > :first-child {
+  :is(.sale-ticket__item-detail, .sale-ticket__totals > div, .sale-ticket__payments > div) > :first-child {
     min-width: 0;
   }
 
-  .sale-ticket__item-detail > :last-child,
-  .sale-ticket__totals > div > :last-child,
-  .sale-ticket__payments > div > :last-child {
+  :is(.sale-ticket__item-detail, .sale-ticket__totals > div, .sale-ticket__payments > div) > :last-child {
     flex-shrink: 0;
     max-width: 100%;
+    margin-left: auto;
     text-align: right;
     font-variant-numeric: tabular-nums;
-  }
-
-  .sale-ticket__item-detail,
-  .sale-ticket__totals > div,
-  .sale-ticket__payments > div {
-    flex-wrap: wrap;
-  }
-
-  .sale-ticket__item-detail > :last-child,
-  .sale-ticket__totals > div > :last-child,
-  .sale-ticket__payments > div > :last-child {
-    margin-left: auto;
   }
 
   .sale-ticket__grand-total {
@@ -320,9 +307,10 @@ button:disabled {
 
   .account-ticket__items > div {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) fit-content(56%);
     gap: 2mm;
     margin-bottom: 1.5mm;
+    break-inside: avoid;
   }
 
   .account-ticket__items strong,
@@ -335,14 +323,6 @@ button:disabled {
     align-items: flex-end;
     gap: 1mm;
     font-size: 12px;
-  }
-
-  .account-ticket .sale-ticket__grand-total > :last-child {
-    flex-shrink: 0;
-    white-space: nowrap;
-    overflow-wrap: normal;
-    word-break: normal;
-    font-variant-numeric: tabular-nums;
   }
 
 }

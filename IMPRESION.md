@@ -7,11 +7,11 @@ cálculos, persistencia ni métodos de pago. No se agregaron dependencias.
 
 - El ticket forzaba 58 mm en `html`, `body` y el comprobante, con un contenido
   de 52 mm (58 menos 6 de padding). Un driver POS-58 puede exponer sólo unos
-  48 mm imprimibles (384 puntos a 203 dpi), causando recortes. Ahora ocupa
-  el ancho disponible hasta 48 mm, centrado con márgenes automáticos y 2 mm
-  de padding por lado: el contenido utiliza hasta 44 mm y mantiene espacio
-  incluso cuando el driver ya descuenta los bordes físicos. El papel
-  continúa siendo de 58 mm; el ancho físico imprimible depende del modelo.
+  48 mm imprimibles (384 puntos a 203 dpi). El centrado sobre los 58 mm que
+  recibe el navegador agregaba 5 mm de desplazamiento a esa franja. Los tickets
+  de venta, cuenta corriente y cierre de caja usan hasta 48 mm desde el origen
+  del controlador y dejan 2 mm internos por lado. Los importes que exceden el
+  espacio de su fila pueden bajar a otra línea.
 - `size: 58mm auto` es inválido. La página térmica ahora usa `size: auto` para
   respetar el rollo elegido en el driver. Las páginas térmica y A4 tienen nombres
   separados. Se permite envolver fecha/número de venta e importes muy grandes
@@ -60,22 +60,16 @@ https://developer.chrome.com/blog/print-margins
 
 ## Pruebas ejecutadas
 
-- `npm test`: 11 pruebas aprobadas.
-- `npm run build`: aprobado usando `VITE_API_URL=http://localhost:3000/api`
-  sólo durante la compilación de prueba; no se guardó configuración ni se desplegó.
-  Advertencia existente de bundle mayor a 500 kB.
-- `scripts/verify-print.mjs`: 18 renderizados correctos en Chromium 152 con CSS
-  de impresión: 1, 8 y 60 productos; áreas térmicas de 181/219 px (~48/58 mm),
-  A4 y dos renderizados consecutivos de cada caso. Sin desbordamientos
-  horizontales, geometría idéntica entre copias, logo cargado, fecha, total,
-  pagos y conformidad presentes; celdas A4 centradas bajo sus encabezados.
-- Se generaron seis PDF con datos ficticios y encabezados automáticos activados.
-  Se extrajo su texto y se revisaron visualmente sus ocho páginas rasterizadas:
-  sin URL, fecha adicional ni caracteres extraños. Fecha comercial conservada.
-  A4 con 1/8 productos: una página; 60 productos: tres páginas con encabezados
-  repetidos y numeración. Ticket: una página de rollo por caso, sin contenido perdido.
-- Pendiente: confirmar centrado físico, alimentación/longitud del rollo, dos
-  copias reales y ausencia de caracteres con el controlador de la POS-58.
+- Pasaron 41 pruebas de frontend y la compilación, con el aviso de tamaño del
+  bundle. La compilación de prueba usó `VITE_API_URL=/api`.
+- `scripts/verify-print.mjs` comprobó 48 renderizados en Edge. Verificó venta,
+  deuda, recibo de pago, estado de cuenta y cierre de caja a 42, 48 y 58 mm,
+  además de remitos A4. Las dos copias de cada caso coincidieron.
+- Cada PDF térmico de prueba conservó los importes completos en una página.
+  Rasterizados a 203 dpi, los siete PDF dejaron 16 puntos de margen a cada lado
+  dentro de una franja de 384 puntos.
+- `scripts/verify-warehouse-print.mjs` pasó los seis casos de remitos A4.
+- Queda pendiente validar el resultado con la impresora y el rollo físicos.
 
 Para repetir la prueba desde `frontend`, usar una instalación existente de
 Playwright y Chromium (no se agregan al proyecto):
