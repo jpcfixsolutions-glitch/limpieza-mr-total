@@ -44,7 +44,8 @@ if (format.startsWith('account-')) {
   window.print = () => {};
   documentToPrint = React.createElement(CashRegisterTicket, {onAfterPrint:() => {},ticket:{
     id:42, closedAt:'2026-11-06T17:49', totalEfectivo:largeAmount, totalTransferencia:500,
-    totalCobrado:largeAmount, totalIngresos:largeAmount, countedCash:600, initialCash:50
+    totalCobrado:largeAmount, totalCuentaCorriente:700, totalCobrosCuenta:150,
+    totalIngresos:largeAmount, countedCash:600, initialCash:50
   }});
 } else {
   documentToPrint = React.createElement(format === 'a4' ? A4SaleDocument : SaleTicket, {transaction});
@@ -139,6 +140,11 @@ try {
           assert.deepEqual(geometry.overflow, [], `${format}/${count}/${width}: horizontal overflow`);
           assert.match(geometry.text, /06\/11\/2026.*17:49/);
           assert.match(geometry.text, titles[format]);
+          if (format === 'cash-close') {
+            assert.match(geometry.text, /Transferencias \/ virtual\$\s*500,00/);
+            assert.match(geometry.text, /Cobros de cuenta incluidos\$\s*150,00/);
+            assert.match(geometry.text, /Cuenta corriente \(fiado\)\$\s*700,00/);
+          }
           if (format === 'thermal' || format === 'a4') {
             assert.match(geometry.text, /TOTAL/);
             assert.match(geometry.text, /TRANSFERENCIA|Transferencia/);

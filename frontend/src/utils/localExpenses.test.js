@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { paidExpensesInRange, sumExpenses, cashExpensesForRegister } from './localExpenses.js';
+import { paidExpensesInRange, sumExpenses, cashExpensesForRegister, groupLocalExpenses } from './localExpenses.js';
 
 test('pendientes no afectan saldos y los pagos se agrupan por su fecha efectiva y caja',()=>{
   const expenses=[
@@ -20,6 +20,22 @@ test('pendientes no afectan saldos y los pagos se agrupan por su fecha efectiva 
 
 test('los importes se suman en centavos sin errores de punto flotante',()=>{
   assert.equal(sumExpenses([{amount:0.1},{amount:0.2}]),0.3);
+});
+
+test('agrupa gastos variables con el mismo nombre y conserva sus registros individuales', () => {
+  const expenses = [
+    { id: 1, reason: 'ROMI', amount: 103500 },
+    { id: 2, reason: 'Walker', amount: 12000 },
+    { id: 3, reason: '  romi  ', amount: 571410, fixedExpenseId: null },
+    { id: 4, reason: 'Romi', amount: 2000, fixedExpenseId: 5 },
+    { id: 5, reason: 'Romi', amount: 3000, fixedExpenseId: 5 },
+    { id: 6, reason: '', amount: 50 },
+    { id: 7, reason: ' ', amount: 60 },
+  ];
+  const groups = groupLocalExpenses(expenses);
+  assert.deepEqual(groups.map(group => group.expenses.map(expense => expense.id)), [[1, 3], [2], [4], [5], [6], [7]]);
+  assert.equal(groups[0].reason, 'ROMI');
+  assert.equal(sumExpenses(groups[0].expenses), 674910);
 });
 
 test('cuotas de un mismo gasto se imputan por pago y no se suma el original al completarlo',()=>{

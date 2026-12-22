@@ -1,10 +1,11 @@
 import {Input, Form} from './FormControls.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 import api from '../../services/api.js';
 import { DailyExpenseModal } from './DailyExpenseModal.jsx';
 import { WarehouseModal } from './WarehouseModal.jsx';
-import { paidExpensesInRange, sumExpenses } from '../../utils/localExpenses.js';
+import { groupLocalExpenses, paidExpensesInRange, sumExpenses } from '../../utils/localExpenses.js';
 
 const button='rounded-xl border border-foreground/20 px-3 py-2 text-sm font-bold hover:bg-primary/10 disabled:opacity-50';
 const input='w-full rounded-xl bg-background border border-foreground/20 p-3 mt-1';
@@ -12,6 +13,71 @@ const money=v=>Number(v||0).toLocaleString('es-AR',{style:'currency',currency:'A
 const date=v=>v?`${v.slice(0,10).split('-').reverse().join('/')} ${v.slice(11,19)}`:'—';
 const nowArgentina=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Argentina/Buenos_Aires',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date()).replace(' ','T');
 const states={pending:'Pendiente',partial:'Parcialmente pagado',paid:'Pagado'};
+const statusColors = {
+  pending: 'bg-amber-500/15 text-amber-800 dark:text-amber-400',
+  partial: 'bg-blue-500/15 text-blue-700 dark:text-blue-400',
+  paid: 'bg-green-600/15 text-green-700 dark:text-green-400',
+};
+
+function ExpenseAmounts({ amount, totalPaid, balance, showTotals = false }) {
+  return (
+    <dl className="my-3 grid gap-2 text-sm sm:grid-cols-3">
+      <div><dt className="text-foreground/65">{showTotals ? 'Importe total' : 'Importe original'}</dt><dd className="font-black">{money(amount)}</dd></div>
+      <div><dt className="text-foreground/65">Total abonado</dt><dd className="font-black">{money(totalPaid)}</dd></div>
+      <div><dt className="text-foreground/65">Saldo pendiente</dt><dd className="font-black">{money(balance)}</dd></div>
+    </dl>
+  );
+}
+
+function ExpenseCard({ expense, showReason = true, onPay, onHistory, onReverse }) {
+  const { status, reason, period, fixedExpenseId, createdAt, balance, payments } = expense;
+  return (
+    <article className={`rounded-xl border bg-background p-3 ${status === 'partial' ? 'border-blue-500/50' : 'border-foreground/10'}`}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-foreground/60">{fixedExpenseId ? 'Fijo' : 'Variable'}{period && ` · Período ${period.split('-').reverse().join('/')}`}</p>
+          {showReason && <h3 className="font-bold break-words">{reason}</h3>}
+        </div>
+        <span className={`rounded-full px-3 py-2 text-sm font-bold ${statusColors[status] ?? statusColors.pending}`}>{states[status]}</span>
+      </div>
+      <ExpenseAmounts amount={expense.amount} totalPaid={expense.totalPaid} balance={balance} />
+      <p className="mt-2 text-xs text-foreground/65">Registro: {date(createdAt)}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {balance > 0 && <button type="button" className={`${button} bg-primary text-white`} onClick={() => onPay(expense)}>Registrar pago</button>}
+        <button type="button" className={button} onClick={() => onHistory(expense)}>Historial de pagos</button>
+        {status === 'paid' && payments.filter(p => !p.reversedAt).length === 1 && <button type="button" className={button} onClick={() => onReverse(expense)}>Revertir pago</button>}
+      </div>
+    </article>
+  );
+}
+
+function ExpenseGroup({ group, ...actions }) {
+  const { reason, expenses } = group;
+  if (expenses.length === 1) return <ExpenseCard expense={expenses[0]} {...actions} />;
+
+  return (
+    <details className="group rounded-xl border border-foreground/15 bg-background">
+      <summary className="cursor-pointer list-none rounded-xl p-3 [&::-webkit-details-marker]:hidden">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="font-bold break-words">{reason}</h3>
+            <p className="text-xs font-medium text-foreground/65">{expenses.length} gastos</p>
+          </div>
+          <ChevronDown size={18} aria-hidden="true" className="shrink-0 text-foreground/65 transition-transform group-open:rotate-180" />
+        </div>
+        <ExpenseAmounts
+          amount={sumExpenses(expenses)}
+          totalPaid={sumExpenses(expenses.map(expense => ({ amount: expense.totalPaid })))}
+          balance={sumExpenses(expenses.map(expense => ({ amount: expense.balance })))}
+          showTotals
+        />
+      </summary>
+      <div className="space-y-2 border-t border-foreground/15 p-3">
+        {expenses.map(expense => <ExpenseCard key={expense.id} expense={expense} showReason={false} {...actions} />)}
+      </div>
+    </details>
+  );
+}
 
 export function LocalExpensesPanel({onChange}) {
   const [expenses,setExpenses]=useState([]),[filter,setFilter]=useState('pending'),[error,setError]=useState(''),[loading,setLoading]=useState(true);
@@ -44,6 +110,7 @@ export function LocalExpensesPanel({onChange}) {
     finally{saving.current=false;setBusy(false);}
   }
   const visible=expenses.filter(e=>filter==='all'||(filter==='pending'?e.balance>0:e.status===filter));
+  const groups = groupLocalExpenses(visible);
   const movements=paidExpensesInRange(expenses);
   const remaining=record?(Math.round(record.balance*100)-Math.round(Number(amount||0)*100))/100:0;
   const invalid=!Number.isFinite(remaining)||Number(amount)<=0||remaining<0;
@@ -53,11 +120,11 @@ export function LocalExpensesPanel({onChange}) {
     <label className="block text-sm font-bold mb-4">Ver gastos<select className={input} value={filter} onChange={e=>setFilter(e.target.value)}><option value="pending">Pagos pendientes</option><option value="partial">Parcialmente pagados</option><option value="payments">Pagos efectuados</option><option value="paid">Gastos completamente pagados</option><option value="all">Todos los gastos</option></select></label>
     {loading&&<p role="status">Cargando gastos…</p>}{error&&<p role="alert" className="text-red-600">{error} <button className={button} onClick={load}>Reintentar</button></p>}
     {!loading&&!error&&!(filter==='payments'?movements:visible).length&&<p className="text-foreground/60">Sin gastos para este filtro.</p>}
-    <div className="space-y-3 max-h-[32rem] overflow-y-auto">{filter==='payments'?movements.sort((a,b)=>b.paidAt.localeCompare(a.paidAt)).map(p=><article key={p.id} className="rounded-xl bg-background border border-green-600/25 p-3"><h3 className="font-bold">{p.reason}</h3><p className="font-black">{money(p.amount)}</p><p className="text-sm">{date(p.paidAt)} · {p.method==='efectivo'?'Efectivo':'Transferencia'}{p.paymentRegisterId&&` · Caja #${p.paymentRegisterId}`}</p>{p.observation&&<p className="text-sm break-words">{p.observation}</p>}<button className={`${button} mt-2`} onClick={()=>setHistory(expenses.find(e=>e.id===p.expenseId))}>Historial de pagos</button></article>):visible.map(e=><article key={e.id} className={`rounded-xl bg-background border p-3 ${e.status==='partial'?'border-blue-500/50':'border-foreground/10'}`}>
-      <div className="flex flex-wrap justify-between gap-3 items-start"><div className="min-w-0"><p className="text-xs font-bold text-foreground/60">{e.fixedExpenseId?'Fijo':'Variable'}{e.period&&` · Período ${e.period.split('-').reverse().join('/')}`}</p><h3 className="font-bold break-words">{e.reason}</h3></div><span className={`rounded-full px-3 py-2 text-sm font-bold ${e.status==='paid'?'bg-green-600/15 text-green-700 dark:text-green-400':e.status==='partial'?'bg-blue-500/15 text-blue-700 dark:text-blue-400':'bg-amber-500/15 text-amber-800 dark:text-amber-400'}`}>{states[e.status]}</span></div>
-      <dl className="grid sm:grid-cols-3 gap-2 my-3 text-sm">{[['Importe original',e.amount],['Total abonado',e.totalPaid],['Saldo pendiente',e.balance]].map(([label,value])=><div key={label}><dt className="text-foreground/65">{label}</dt><dd className="font-black">{money(value)}</dd></div>)}</dl>
-      <p className="text-xs mt-2 text-foreground/65">Registro: {date(e.createdAt)}</p><div className="flex gap-2 flex-wrap mt-3">{e.balance>0&&<button type="button" className={`${button} bg-primary text-white`} onClick={()=>open(e)}>Registrar pago</button>}<button type="button" className={button} onClick={()=>setHistory(e)}>Historial de pagos</button>{e.status==='paid'&&e.payments.filter(p=>!p.reversedAt).length===1&&<button type="button" className={button} onClick={()=>{setReversing(e);setSaveError('');}}>Revertir pago</button>}</div>
-    </article>)}</div>
+    <div className="space-y-3 max-h-[32rem] overflow-y-auto">
+      {filter==='payments'?movements.sort((a,b)=>b.paidAt.localeCompare(a.paidAt)).map(p=><article key={p.id} className="rounded-xl bg-background border border-green-600/25 p-3"><h3 className="font-bold">{p.reason}</h3><p className="font-black">{money(p.amount)}</p><p className="text-sm">{date(p.paidAt)} · {p.method==='efectivo'?'Efectivo':'Transferencia'}{p.paymentRegisterId&&` · Caja #${p.paymentRegisterId}`}</p>{p.observation&&<p className="text-sm break-words">{p.observation}</p>}<button className={`${button} mt-2`} onClick={()=>setHistory(expenses.find(e=>e.id===p.expenseId))}>Historial de pagos</button></article>):groups.map(group=>(
+        <ExpenseGroup key={group.key} group={group} onPay={open} onHistory={setHistory} onReverse={expense=>{setReversing(expense);setSaveError('');}} />
+      ))}
+    </div>
     {adding&&<DailyExpenseModal onClose={()=>setAdding(false)} onSubmit={async data=>{try{await api.post('/daily-expenses',data);setAdding(false);toast.success('Gasto registrado.');window.dispatchEvent(new Event('local-expenses-changed'));await load();}catch(e){toast.error(e.response?.data?.message||'No se pudo guardar.');throw e;}}}/>}
     {record&&<WarehouseModal title="Registrar pago" busy={busy} onClose={()=>{if(!busy)setRecord(null);}}><Form initialZero={true} onSubmit={save} className="space-y-4">
       <p className="font-bold break-words">{record.reason}{record.period&&` · Período ${record.period}`}</p><dl className="space-y-1 text-sm">{[['Importe original',record.amount],['Total abonado',record.totalPaid],['Saldo pendiente actual',record.balance]].map(([label,value])=><div className="flex justify-between gap-3" key={label}><dt>{label}</dt><dd className="font-bold">{money(value)}</dd></div>)}</dl>

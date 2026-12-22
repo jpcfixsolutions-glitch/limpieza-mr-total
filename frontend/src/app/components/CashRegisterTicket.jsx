@@ -37,6 +37,8 @@ export function CashRegisterTicket({ ticket, onAfterPrint }) {
 
   const totalVirtual = Number(ticket.totalTransferencia ?? 0);
   const totalCobrado = ticket.totalCobrado ?? (Number(ticket.totalEfectivo) + totalVirtual);
+  const totalFiado = Number(ticket.totalCuentaCorriente ?? 0);
+  const cobrosCuenta = Number(ticket.totalCobrosCuenta ?? 0);
   const expectedCash = ticket.recordedExpectedCash ?? ticket.expectedCash;
   const cashDifference = ticket.recordedCashDifference ?? ticket.cashDifference;
 
@@ -52,8 +54,10 @@ export function CashRegisterTicket({ ticket, onAfterPrint }) {
       <div className="sale-ticket__divider" />
       <div className="sale-ticket__totals">
         <TicketAmount label="Efectivo cobrado" amount={ticket.totalEfectivo} />
-        <TicketAmount label="Virtual" amount={totalVirtual} />
+        <TicketAmount label="Transferencias / virtual" amount={totalVirtual} />
         <TicketAmount label="TOTAL COBRADO" amount={totalCobrado} total />
+        {cobrosCuenta > 0 && <TicketAmount label="Cobros de cuenta incluidos" amount={cobrosCuenta} />}
+        <TicketAmount label="Cuenta corriente (fiado)" amount={totalFiado} />
         <TicketAmount label="Total de ventas" amount={ticket.totalIngresos} />
       </div>
       <div className="sale-ticket__divider" />
