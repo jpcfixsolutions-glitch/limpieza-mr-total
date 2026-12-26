@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import api from "../../services/api.js";
 import { Loader } from "./Loader.jsx";
 import { AccountTicket } from "./AccountTicket.jsx";
+import { usePrintJob } from "../hooks/usePrintJob.js";
 
 function formatDateTime(value) {
   if (!value) return "-";
@@ -52,16 +53,7 @@ export function CuentasCorrientesView() {
   const [newCustomer, setNewCustomer] = useState({ name: "", document: "", phone: "", initialDebt: "" });
   const [accountTicket, setAccountTicket] = useState(null);
 
-  useEffect(() => {
-    if (!accountTicket) return undefined;
-    const clearTicket = () => setAccountTicket(null);
-    const timer = window.setTimeout(() => window.print(), 150);
-    window.addEventListener("afterprint", clearTicket, { once: true });
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("afterprint", clearTicket);
-    };
-  }, [accountTicket]);
+  usePrintJob(accountTicket, setAccountTicket);
 
   const fetchCustomers = useCallback(async () => {
     setLoading(true);

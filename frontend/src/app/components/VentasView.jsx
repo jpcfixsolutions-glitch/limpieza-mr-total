@@ -10,6 +10,7 @@ import { Loader } from "./Loader.jsx";
 import { toast } from "sonner";
 import api from "../../services/api.js";
 import { useBarcodeScanner } from "../hooks/useBarcodeScanner.js";
+import { usePrintJob } from "../hooks/usePrintJob.js";
 import { hasPackSale, lineIdFor, packSizeOf, packTypeLabel, unitsEachOf } from "../../utils/pack.js";
 import { formatCatalogPrice } from "../../utils/price.js";
 import { ACCOUNT_METHOD_NAME } from "../constants.js";
@@ -87,18 +88,7 @@ export function VentasView({ isCajaOpen, onAddTransaction, onSyncCaja, onOpenCaj
 
   useEffect(() => { setPage(1); }, [searchTerm, selectedCategory]);
 
-  useEffect(() => {
-    if (!printJob) return undefined;
-
-    const clearTicket = () => setPrintJob(null);
-    const printTimer = window.setTimeout(() => window.print(), 150);
-    window.addEventListener("afterprint", clearTicket, { once: true });
-
-    return () => {
-      window.clearTimeout(printTimer);
-      window.removeEventListener("afterprint", clearTicket);
-    };
-  }, [printJob]);
+  usePrintJob(printJob, setPrintJob, printJob?.format);
 
   const paged = paginate(filteredProducts, page);
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { usePrintJob } from "../hooks/usePrintJob.js";
 import { createPortal } from "react-dom";
 import logo from "../../img/Logotipo Mister Total con Aro Azul.png";
 
@@ -21,19 +21,7 @@ function TicketAmount({ label, amount, total }) {
 }
 
 export function CashRegisterTicket({ ticket, onAfterPrint }) {
-  const logoRef = useRef(null);
-
-  useEffect(() => {
-    let active = true;
-    window.addEventListener("afterprint", onAfterPrint, { once: true });
-    logoRef.current.decode().catch(() => {}).then(() => {
-      if (active) window.print();
-    });
-    return () => {
-      active = false;
-      window.removeEventListener("afterprint", onAfterPrint);
-    };
-  }, [ticket, onAfterPrint]);
+  usePrintJob(ticket, onAfterPrint);
 
   const totalVirtual = Number(ticket.totalTransferencia ?? 0);
   const totalCobrado = ticket.totalCobrado ?? (Number(ticket.totalEfectivo) + totalVirtual);
@@ -45,7 +33,7 @@ export function CashRegisterTicket({ ticket, onAfterPrint }) {
   return createPortal(
     <section className="print-document sale-ticket cash-register-ticket" aria-hidden="true">
       <header className="sale-ticket__header">
-        <img ref={logoRef} src={logo} alt="Mr. Total Limpieza" className="sale-ticket__logo" />
+        <img src={logo} alt="Mr. Total Limpieza" className="sale-ticket__logo" />
         <h1>Cierre de caja</h1>
       </header>
       <div className="sale-ticket__meta">

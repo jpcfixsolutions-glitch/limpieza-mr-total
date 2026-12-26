@@ -14,6 +14,7 @@ const fixture = `<!doctype html><html><head><meta charset="utf-8"></head><body>
 <div id="root"></div><script type="module">
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import {usePrintJob} from '/src/app/hooks/usePrintJob.js';
 import {SaleTicket} from '/src/app/components/SaleTicket.jsx';
 import {AccountTicket} from '/src/app/components/AccountTicket.jsx';
 import {CashRegisterTicket} from '/src/app/components/CashRegisterTicket.jsx';
@@ -21,6 +22,14 @@ import {A4SaleDocument} from '/src/app/components/A4SaleDocument.jsx';
 import '/src/styles/index.css';
 const params = new URLSearchParams(location.search);
 const format = params.get('format');
+window.printCalls = 0;
+window.print = () => { window.printCalls++; };
+function PrintFixture() {
+  const [job, setJob] = React.useState(transaction);
+  // El cierre ya invoca el hook desde CashRegisterTicket.
+  usePrintJob(format === 'cash-close' ? null : job, setJob, format === 'a4' ? 'a4' : 'thermal');
+  return job && documentToPrint;
+}
 const items = Array.from({length:Number(params.get('count') || 1)}, (_, i) => ({
   productId:i+1, name: i % 2 ? 'SKIP PREMIUM TOTAL X 1 LT JABÓN LÍQUIDO - DESCRIPCIÓN EXTENSA DE PRUEBA' : 'ROPA COLOR LAVANDINA TOTAL X 5 LT',
   code:i % 2 ? 'CODIGO123456789012345678901234567890' : '12345',
@@ -41,7 +50,6 @@ if (format.startsWith('account-')) {
     paymentDetails:[{methodName:'Transferencia',amount:largeAmount}]
   }});
 } else if (format === 'cash-close') {
-  window.print = () => {};
   documentToPrint = React.createElement(CashRegisterTicket, {onAfterPrint:() => {},ticket:{
     id:42, closedAt:'2026-11-06T17:49', totalEfectivo:largeAmount, totalTransferencia:500,
     totalCobrado:largeAmount, totalCuentaCorriente:700, totalCobrosCuenta:150,
@@ -50,7 +58,9 @@ if (format.startsWith('account-')) {
 } else {
   documentToPrint = React.createElement(format === 'a4' ? A4SaleDocument : SaleTicket, {transaction});
 }
-ReactDOM.createRoot(document.getElementById('root')).render(documentToPrint);
+ReactDOM.createRoot(document.getElementById('root')).render(
+  React.createElement(React.StrictMode, null, React.createElement(PrintFixture))
+);
 </script></body></html>`;
 
 const server = await createServer({
@@ -73,7 +83,6 @@ try {
   const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', error => { errors.push(error.message); console.error(error.message); });
-  await page.emulateMedia({media:'print'});
   const results = [];
   const titles = {
     thermal:/Gracias por su compra/,
@@ -87,11 +96,16 @@ try {
     const counts = format === 'thermal' || format === 'a4' ? [1, 8, 60] : [format === 'account-charge' ? 8 : 1];
     for (const count of counts) {
       for (const width of format === 'a4' ? [794] : [159, 181, 219]) {
-        await page.setViewportSize({width, height:1123});
         let previous;
         for (let copy = 1; copy <= 2; copy++) {
+          await page.emulateMedia({media:'screen'});
+          await page.setViewportSize({width:1280, height:720});
           await page.goto(`http://127.0.0.1:${address.port}/__print-check?format=${format}&count=${count}`);
           const doc = page.locator(format === 'a4' ? '.a4-ticket' : '.sale-ticket');
+          await page.waitForFunction(() => window.printCalls > 0);
+          assert.equal(await doc.isVisible(), false, 'el comprobante no aparece en pantalla');
+          await page.emulateMedia({media:'print'});
+          await page.setViewportSize({width, height:1123});
           await doc.waitFor({state:'visible'});
           await page.evaluate(async () => {
             await document.fonts.ready;
@@ -157,14 +171,27 @@ try {
           if (previous) assert.deepEqual(geometry, previous, 'consecutive copies have identical geometry');
           previous = geometry;
           if (copy === 1 && count !== 60) await doc.screenshot({path:resolve(output, `${format}-${count}-${width}.png`)});
-          if (process.env.PRINT_CHECK_PDF && copy === 1 && (format === 'a4' || width === 219)) {
+          if (copy === 1 && (format === 'a4' || width === 219)) {
             const box = await doc.boundingBox();
-            await page.pdf({
-              path:resolve(output, `${format}-${count}.pdf`),
+            const pdf = await page.pdf({
+              path:process.env.PRINT_CHECK_PDF ? resolve(output, `${format}-${count}.pdf`) : undefined,
               printBackground:true, preferCSSPageSize:true, displayHeaderFooter:true,
-              ...(format === 'a4' ? {format:'A4'} : {width:'58mm', height:`${Math.ceil(box.height + 2)}px`}),
+              // Simular un controlador de rollo largo sin corregir el alto desde el test.
+              ...(format === 'a4' ? {format:'A4'} : {width:'58mm', height:'3000mm'}),
             });
+            if (format !== 'a4') {
+              const pages = [...pdf.toString('latin1').matchAll(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/g)];
+              assert.equal(pages.length, 1, `${scenario}: una única página térmica`);
+              const widthMm = Number(pages[0][1]) * 25.4 / 72;
+              const heightMm = Number(pages[0][2]) * 25.4 / 72;
+              const extraMm = heightMm - box.height * 25.4 / 96;
+              assert(Math.abs(widthMm - 58) < 0.5, `${scenario}: ancho de 58 mm`);
+              assert(extraMm >= 0 && extraMm < 3, `${scenario}: sobrante de ${extraMm} mm`);
+            }
           }
+          assert.equal(await page.evaluate(() => window.printCalls), 1, 'una sola llamada a imprimir');
+          await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+          assert.equal(await page.locator('head style[media="print"]').count(), 0);
         }
         results.push({format, count, width, copies:2, status:'PASS'});
       }

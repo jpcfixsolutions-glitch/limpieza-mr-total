@@ -5,8 +5,8 @@ import { createServer } from 'vite';
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fixture = `<!doctype html><html><head><meta charset="utf-8"></head><body><div id="root"></div><script type="module">
-import React from '/node_modules/.vite/deps/react.js';
-import ReactDOM from '/node_modules/.vite/deps/react-dom_client.js';
+import React from 'react';
+import ReactDOM from 'react-dom/client';
 import { CuentasCorrientesView } from '/src/app/components/CuentasCorrientesView.jsx';
 import '/src/styles/index.css';
 window.printedTickets = [];

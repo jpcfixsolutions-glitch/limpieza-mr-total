@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { usePrintJob } from "./usePrintJob.js";
 import { toast } from "sonner";
 import api from "../../services/api.js";
 
@@ -36,16 +37,7 @@ export function useSalePrinting() {
   const [printJob, setPrintJob] = useState(null);
   const [loadingPrintId, setLoadingPrintId] = useState(null);
 
-  useEffect(() => {
-    if (!printJob) return undefined;
-    const clearPrintJob = () => setPrintJob(null);
-    const timer = window.setTimeout(() => window.print(), 150);
-    window.addEventListener("afterprint", clearPrintJob, { once: true });
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("afterprint", clearPrintJob);
-    };
-  }, [printJob]);
+  usePrintJob(printJob, setPrintJob, printJob?.format);
 
   const openSalePrintOptions = async (transactionId) => {
     if (loadingPrintId) return;
