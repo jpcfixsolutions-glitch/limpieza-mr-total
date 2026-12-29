@@ -23,3 +23,27 @@ test('búsqueda local por cliente, acentos y número; desglose conserva el pack 
  assert.deepEqual(orderPacks({quantity:19,unitsPerPack:8},{unitsPerPack:10}),{size:8,packs:2,loose:3});
  assert.equal(orderPacks({quantity:1.5,unit:'L'}),null);
 });
+
+test('las tarjetas abren por etapa de ítem y no duplican un pedido en una misma lista',()=>{
+ const mixed={...row(10,'confirmed','2026-10-10'),items:['preparing','ready','ready','dispatched','delivered'].map(status=>({status}))};
+ const rows=[mixed,...orders.slice(0,5)];
+ for(const employee of [false,true]){
+  const ids=filter=>visibleWarehouseOrders(rows,{employee,today:'2026-12-06',day:'2026-12-06',filter}).map(o=>o.id).sort((a,b)=>a-b);
+  assert.deepEqual(ids('pending'),[1,10]);
+  assert.deepEqual(ids('ready'),[2,10]);
+  assert.deepEqual(ids('dispatched'),[3,10]);
+  assert.deepEqual(ids('deliveredWeek'),[4,5]);
+  assert.deepEqual(ids({orderId:10,itemId:42}),[10]);
+ }
+});
+
+test('el detalle del empleado y entregados respetan la semana efectiva de Córdoba',()=>{
+ const rows=[row(1,'delivered','2025-01-01','2026-12-07T02:59:59Z'),
+  row(2,'delivered','2026-12-01','2026-12-07T03:00:00Z'),row(3,'cancelled','2026-12-01','2026-12-02')];
+ const ids=(filter,day='2026-12-02')=>visibleWarehouseOrders(rows,{employee:true,today:'2026-12-02',day,filter}).map(o=>o.id);
+ assert.deepEqual(ids('deliveredWeek'),[1]);
+ assert.deepEqual(ids('deliveredWeek','2026-12-08'),[]);
+ assert.deepEqual(ids({orderId:2}),[]);
+ assert.deepEqual(ids({orderId:1}),[1]);
+ assert.deepEqual(ids(''),[]);
+});

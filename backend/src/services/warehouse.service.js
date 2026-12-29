@@ -1,4 +1,5 @@
-import {syncForPresentations,WarehouseProductionTasks,assertOrderPhysicalAllocation} from './warehouseProductionTasks.js';
+import {syncForPresentations,WarehouseProductionTasks} from './warehouseProductionTasks.js';
+import {orderCounts, operationalOrder} from './warehouseOrderScope.js';
 import {archivedWarehouseProducts} from './warehouseCatalogArchive.js';
 import { WarehouseCatalogService, catalogRows } from './warehouseCatalog.service.js';
 import { compositionCost, quotePresentation, integer, presentationCategory, presentationCode } from './warehouseCatalogRules.js';
@@ -146,7 +147,7 @@ export const WarehouseService = {
       return { productId: id, stock: result.movement.stockAfter, duplicated: false };
     });
   },
-  async operations(unit, previewItems = null, {useCatalogPrices=false,includeProduction=true}={}) {
+  async operations(unit, previewItems = null, {useCatalogPrices=false,includeProduction=true,previewOrderId=null}={}) {
     assertWarehouse(unit);
     return runWarehouseTransaction(async (tx) => {
       const orders = await this.listOrders(unit, tx);
@@ -158,7 +159,7 @@ export const WarehouseService = {
         .leftJoin(packTypes,eq(products.packTypeId,packTypes.id))
         .where(eq(businessUnitProducts.businessUnitId, unit.id));
       const archivedLegacy=await archivedWarehouseProducts(tx,unit.id);for(const product of legacyInventory)if(archivedLegacy.has(product.id))product.isAvailable=false;
-      const commercial=await WarehouseCatalogService.list(unit,tx,{includeBalances:includeProduction});
+      const commercial=await WarehouseCatalogService.list(unit,tx,{includeBalances:false});
       const activeItems=orders.filter(o=>!o.deliveredAt&&o.status!=='cancelled').flatMap(o=>o.items),activeProducts=new Set(activeItems.map(i=>i.productId));
       const inventory = [...legacyInventory.filter(p=>p.isAvailable||activeProducts.has(p.id)).map(p=>({...p,operationalOnly:!p.isAvailable})), ...(await liquidInventory(tx,null)).filter(p=>p.isAvailable||activeProducts.has(p.id)).map(p=>({...p,operationalOnly:!p.isAvailable})),...commercial.presentations.filter(p=>p.active||activeProducts.has('presentation:'+p.id)).map(p=>({id:'presentation:'+p.id,presentationId:p.id,name:p.name,codbarra:presentationCode(p),barcode:p.barcode,codeAliases:p.codeAliases,category:p.category,stock:p.stock_units,price:p.retail_cents===null?null:p.retail_cents/100,isAvailable:!!p.active,operationalOnly:!p.active,unit:'u.',unitsPerPack:p.pack_units,packTypeName:p.packTypeName,volume:p.volume,baseId:p.base_id,version:p.version,priceLevels:p.quantityPrices}))];
       const customerList = await tx.select({
@@ -169,16 +170,34 @@ export const WarehouseService = {
       )).where(and(eq(customers.businessUnitId, unit.id), eq(customers.isActive, true)));
       const { allocations, ...production } = calculateWarehouseProduction(orders, inventory);
       const planning=includeProduction?await WarehouseProductionTasks.list(unit,{},tx):null;
-      const physical=await assertOrderPhysicalAllocation(tx,unit,{id:0,createdAt:''},[],[]);
-      for(const entries of Object.values(allocations))for(const item of entries){if(physical.has(item.id)){item.assignedStock=physical.get(item.id);item.toProduce=Math.max(0,item.quantity-item.assignedStock);}}
-      for(const product of inventory){const reserved=Object.values(allocations).flat().filter(i=>i.productId===product.id).reduce((n,i)=>n+(i.assignedStock||0),0);product.reservedStock=reserved;product.availableStock=Math.max(0,product.stock-reserved);}
+      const reserved=new Map();
+      for(const item of Object.values(allocations).flat()){
+        const scale=item.unit==='L'?1000:1;
+        reserved.set(item.productId,(reserved.get(item.productId)||0)+Math.round((item.assignedStock||0)*scale));
+      }
+      for(const product of inventory){
+        const scale=product.unit==='L'?1000:1, assigned=reserved.get(product.id)||0;
+        product.reservedStock=assigned/scale;
+        product.availableStock=Math.max(0,Math.round(product.stock*scale)-assigned)/scale;
+      }
       let preview;
       if (previewItems) {
-        const items = (await snapshotItems(tx, unit.id, previewItems, "order", useCatalogPrices)).map(item => ({ ...item, productId: item.presentationId ? "presentation:"+item.presentationId : item.liquidProductId ? "liquid:" + item.liquidProductId : item.productId }));
-        const projected = calculateWarehouseProduction([...orders, {
-          id: Number.MAX_SAFE_INTEGER, status: "confirmed", createdAt: getArgentinaTime().datetime, items,
-        }], inventory);
-        preview = { items: projected.allocations[Number.MAX_SAFE_INTEGER], production: { items: projected.items, totalUnits: projected.totalUnits, totalLiters: projected.totalLiters } };
+        // Al editar, reemplazar la demanda original en su lugar FIFO, sin sumarla dos veces.
+        const original=previewOrderId==null ? null : orders.find(o=>o.id===Number(previewOrderId));
+        if(previewOrderId!=null && (!original || original.deliveredAt || original.status==='cancelled' || (useCatalogPrices && original.status==='draft')))
+          throw {status:404,message:'Pedido no encontrado.'};
+        const snapshots=await snapshotItems(tx,unit.id,previewItems,'order',useCatalogPrices,original?.items);
+        const items=snapshots.map((item,index)=>{
+          const previous=original?.items.find(i=>i.id===previewItems[index].id);
+          const productId=item.presentationId?'presentation:'+item.presentationId:item.liquidProductId?'liquid:'+item.liquidProductId:item.productId;
+          if(previous && previous.productId!==productId)throw {status:400,message:'Producto del pedido inválido.'};
+          const consumed=['dispatched','delivered'].includes(previous?.status)?previous.quantity:0;
+          return {...item,productId,id:previous?.id,status:previous?.status==='ready'?'ready':'preparing',
+            quantity:Math.max(0,item.quantity-consumed)};
+        });
+        const candidate={id:original?.id??Number.MAX_SAFE_INTEGER,status:'confirmed',createdAt:original?.createdAt??cordobaNow(),items};
+        const projected=calculateWarehouseProduction([...orders.filter(o=>o!==original),candidate],inventory);
+        preview = { items: projected.allocations[candidate.id], production: { items: projected.items, totalUnits: projected.totalUnits, totalLiters: projected.totalLiters } };
       }
       const today = warehouseDatetime().slice(0, 10);
       const week = activityPeriod("week",today);
@@ -186,12 +205,7 @@ export const WarehouseService = {
         orders: orders.map((order) => ({ ...order, items: allocations[order.id] || order.items })),
         products: inventory, customers: customerList, ...(includeProduction?{production,planning,packaging:calculateWarehousePackaging(production,commercial.bases,commercial.presentations,planning)}:{}), ...(preview ? { preview } : {}),
         week,
-        counts: {
-          soldWeek: orders.filter(order=>order.status==="delivered" && order.deliveredAt?.slice(0,10)>=week.start && order.deliveredAt?.slice(0,10)<week.end).length,
-          pending: orders.filter((order) => ["confirmed", "preparing"].includes(order.status)).length,
-          inDelivery: orders.filter((order) => ["ready", "dispatched"].includes(order.status)).length,
-          soldToday: orders.filter((order) => order.status === "delivered" && order.deliveredAt?.slice(0, 10) === today).length,
-        },
+        counts: orderCounts(orders,week,today),
       };
     });
   },
@@ -272,7 +286,7 @@ export const WarehouseService = {
       if (key) {
         const duplicate = await tx.select().from(warehouseOrders).where(and(eq(warehouseOrders.businessUnitId, unit.id), eq(warehouseOrders.idempotencyKey, key))).then((rows) => rows[0]);
         if (duplicate) {
-          if(useCatalogPrices && duplicate.userId!==userId) throw {status:409,message:'La clave de operación pertenece a otro pedido.'};
+          if(useCatalogPrices && (duplicate.userId!==userId||!operationalOrder(duplicate))) throw {status:409,message:'La clave de operación pertenece a otro pedido.'};
           return { ...(await hydrateOrders([duplicate], tx))[0], duplicated: true };
         }
       }

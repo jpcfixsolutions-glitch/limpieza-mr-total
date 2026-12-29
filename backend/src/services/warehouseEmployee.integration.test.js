@@ -249,8 +249,15 @@ test("Empleado del galpón: alta, sesión, permisos mínimos, stock auditado y e
       assert.equal(await stock(1,99),7);assert.ok(!(await (await request('/warehouse/operations')).json()).products.some(p=>p.id===99));
     });
 
-    await t.test('no crea pedidos; edita cantidades y productos existentes sin importes en API',async()=>{
-      assert.equal((await request('/warehouse/orders','POST',{customerId:2,status:'confirmed',items:[{productId:1,quantity:1}]})).status,403);
+    await t.test('crea con precios del servidor y edita cantidades sin importes en API',async()=>{
+      const input={customerId:2,status:'confirmed',items:[{productId:1,quantity:1}],observations:'Prueba',idempotencyKey:'employee-create'};
+      const created=await request('/warehouse/orders','POST',input);
+      assert.equal(created.status,201);
+      const employeeOrder=await created.json();noEconomics(employeeOrder);
+      const repeated=await request('/warehouse/orders','POST',input);
+      assert.equal(repeated.status,200);assert.equal((await repeated.json()).id,employeeOrder.id);
+      const stored=(await WarehouseService.listOrders(warehouse)).find(o=>o.id===employeeOrder.id);
+      assert.equal(stored.items[0].unitPrice,18);assert.equal(stored.chargeToAccount,false);
       const contactResponse=await request('/warehouse/customers','POST',{name:'Cliente',phone:'3511234567',address:'Calle'});assert.equal(contactResponse.status,201);noEconomics(await contactResponse.json());
       let order=(await (await request('/warehouse/orders')).json()).find(o=>o.id===second.id);
       const payload={expectedVersion:order.version,items:order.items.map(i=>({id:i.id,productId:i.productId,quantity:2}))};
@@ -273,11 +280,11 @@ test("Empleado del galpón: alta, sesión, permisos mínimos, stock auditado y e
       assert.equal((await request(`/warehouse/orders/${second.id}/status`,'PATCH',{status:'preparing',expectedVersion:0,total:0})).status,403);
       assert.equal((await request(`/warehouse/orders/${second.id}/items/${second.items[0].id}/status`,'PATCH',{status:'ready',expectedVersion:0,unitPrice:0})).status,403);
       assert.equal((await request('/warehouse/customers','POST',{name:'Ataque',phone:'3511234567',address:'Calle',balance:0})).status,403);
-      for(const input of [{...valid,customerId:1},{...valid,items:[{productId:99,quantity:1}]},{...valid,items:[{productId:1,quantity:-1}]},{...valid,items:[{productId:1,quantity:1.5}]}]) assert.equal((await request('/warehouse/orders','POST',input)).status,403);
+      for(const input of [{...valid,customerId:1},{...valid,items:[{productId:99,quantity:1}]},{...valid,items:[{productId:1,quantity:-1}]},{...valid,items:[{productId:1,quantity:1.5}]}]) assert.equal((await request('/warehouse/orders','POST',input)).status,400);
       assert.equal((await request('/warehouse/orders','POST',valid,{...employeeHeaders,'X-Business-Unit':'LOCAL'})).status,403);
       assert.equal((await client.execute('SELECT count(*) n FROM warehouse_orders')).rows[0].n,before);
       await WarehouseService.createOrder({...valid,items:[{productId:1,quantity:1,unitPrice:99}],idempotencyKey:'admin-order-key'},1,warehouse);
-      assert.equal((await request('/warehouse/orders','POST',{...valid,idempotencyKey:'admin-order-key'})).status,403);
+      assert.equal((await request('/warehouse/orders','POST',{...valid,idempotencyKey:'admin-order-key'})).status,409);
       const values=(await client.execute('SELECT sale_price,cost FROM business_unit_products WHERE business_unit_id=2 AND product_id=1')).rows[0];
       assert.equal(values.sale_price,18);assert.equal(values.cost,8);
     });

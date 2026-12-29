@@ -38,7 +38,7 @@ router.get("/operations", WarehouseController.operations);
 router.post("/production-preview", WarehouseController.productionPreview);
 router.post("/customers", WarehouseController.createCustomer);
 router.get("/orders", WarehouseController.listOrders);
-router.post("/orders", adminOnly, WarehouseController.createOrder);
+router.post("/orders", WarehouseController.createOrder);
 router.put("/orders/:id", WarehouseController.updateOrder);
 router.post("/orders/:id/reopen", adminOnly, WarehouseController.reopenOrder);
 router.put("/customers/:id", adminOnly, WarehouseController.updateCustomer);

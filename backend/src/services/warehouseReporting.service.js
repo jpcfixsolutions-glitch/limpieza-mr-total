@@ -36,6 +36,7 @@ export async function warehouseCommercialHistory(unit,query={}) {
  return {...range,rows,page};
 }
 
+import {operationalOrder} from './warehouseOrderScope.js';
 function operationalRemit(snapshot) {
  return {number:snapshot.number,orderId:snapshot.orderId,orderVersion:snapshot.orderVersion,issuedAt:snapshot.issuedAt,customerName:snapshot.customerName,phone:snapshot.phone,address:snapshot.address,observations:snapshot.observations,
   items:snapshot.items.map(i=>({id:i.id,code:i.code,name:i.name,presentation:i.presentation,quantity:i.quantity,packUnits:i.packUnits,packs:i.packs,loose:i.loose,unit:i.unit}))};
@@ -44,7 +45,7 @@ export const WarehouseRemitService={
  async issue(unit,orderId,userId,employee=false,tx=db) {
   assertCatalogUnit(unit);
   const [o]=await tx.all(sql`SELECT o.*,c.name customerName,c.last_name customerLastName,c.phone FROM warehouse_orders o LEFT JOIN customers c ON c.id=o.customer_id WHERE o.business_unit_id=${unit.id} AND o.id=${integer(orderId)}`);
-  if(!o)fail('Pedido no encontrado.',404);
+  if(!o||employee&&!operationalOrder({...o,deliveredAt:o.delivered_at}))fail('Pedido no encontrado.',404);
   let [existing]=await tx.all(sql`SELECT * FROM warehouse_remits WHERE order_id=${o.id} AND order_version=${o.version}`);
   if(!existing){
    const items=await tx.all(sql`SELECT * FROM warehouse_order_items WHERE order_id=${o.id} AND removed_at IS NULL ORDER BY id`);
@@ -54,5 +55,5 @@ export const WarehouseRemitService={
   }
   const snapshot=JSON.parse(existing.snapshot_json),result={...snapshot,number:existing.id};return employee?operationalRemit(result):result;
  },
- async get(unit,id,employee=false) {assertCatalogUnit(unit);const [row]=await db.all(sql`SELECT r.* FROM warehouse_remits r JOIN warehouse_orders o ON o.id=r.order_id WHERE r.id=${integer(id)} AND o.business_unit_id=${unit.id}`);if(!row)fail('Remito no encontrado.',404);const data={...JSON.parse(row.snapshot_json),number:row.id};return employee?operationalRemit(data):data;},
+ async get(unit,id,employee=false) {assertCatalogUnit(unit);const [row]=await db.all(sql`SELECT r.*,o.status,o.delivered_at deliveredAt FROM warehouse_remits r JOIN warehouse_orders o ON o.id=r.order_id WHERE r.id=${integer(id)} AND o.business_unit_id=${unit.id}`);if(!row||employee&&!operationalOrder(row))fail('Remito no encontrado.',404);const data={...JSON.parse(row.snapshot_json),number:row.id};return employee?operationalRemit(data):data;},
 };

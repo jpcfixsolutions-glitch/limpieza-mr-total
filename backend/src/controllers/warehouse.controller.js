@@ -1,7 +1,7 @@
 import { WarehouseSettingsService } from "../services/warehouseSettings.service.js";
 import { WarehouseService } from "../services/warehouse.service.js";
 import { sendControllerError } from "./controllerError.js";
-import { employeeOperations, employeeOrder, employeeOrderInput, employeeCustomerInput, employeeCustomer, employeePreview, employeeStateInput } from "../services/warehouseEmployee.js";
+import { employeeOperations, employeeOrders, employeeOrder, employeeOrderInput, employeeCustomerInput, employeeCustomer, employeePreview, employeeStateInput } from "../services/warehouseEmployee.js";
 import { SubscriptionService } from "../services/subscription.service.js";
 import { WarehouseActivityService } from "../services/warehouseActivity.service.js";
 
@@ -34,8 +34,8 @@ export const WarehouseController = {
   async productionPreview(req, res) {
     try {
       if (!Array.isArray(req.body.items) || !req.body.items.length) return res.status(400).json({ message: "Agregá productos para calcular la producción." });
-      const items=isEmployee(req)?employeeOrderInput(req.body,true).items:req.body.items;
-      const result = await WarehouseService.operations(req.businessUnit, items, {useCatalogPrices:isEmployee(req)});
+      const {items,orderId}=isEmployee(req)?employeeOrderInput(req.body,true):req.body;
+      const result = await WarehouseService.operations(req.businessUnit, items, {useCatalogPrices:isEmployee(req),includeProduction:false,previewOrderId:orderId});
       res.set("Cache-Control", "no-store").json(isEmployee(req)?employeePreview(result.preview):result.preview);
     } catch (e) { sendControllerError(res, e); }
   },
@@ -46,7 +46,7 @@ export const WarehouseController = {
       res.status(result.duplicated ? 200 : 201).json(isEmployee(req)?employeeCustomer(result):result);
     } catch (e) { sendControllerError(res, e); }
   },
-  async listOrders(req, res) { try { const orders = await WarehouseService.listOrders(req.businessUnit); res.json(isEmployee(req) ? orders.map(employeeOrder) : orders); } catch (e) { sendControllerError(res, e); } },
+  async listOrders(req, res) { try { const orders = await WarehouseService.listOrders(req.businessUnit); res.set("Cache-Control","no-store").json(isEmployee(req) ? employeeOrders(orders) : orders); } catch (e) { sendControllerError(res, e); } },
   async createOrder(req, res) {
     try {
       const body={...req.body,idempotencyKey:requestKey(req)};

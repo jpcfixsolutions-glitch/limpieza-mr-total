@@ -186,7 +186,8 @@ test("cuatro estados, preparación individual, versiones y entrega atómica", as
   assert.ok(current.readyAt);
   let snapshot = await WarehouseService.operations(warehouse);
   assert.equal(snapshot.counts.pending, 0);
-  assert.equal(snapshot.counts.inDelivery, 1);
+  assert.equal(snapshot.counts.ready, 1);
+  assert.equal(snapshot.counts.inDelivery, 0);
   assert.equal(snapshot.orders.find((row) => row.id === order.id).status, "ready", "persiste al volver a consultar");
   assert.equal(await stock(2, 1), 10, "preparar y marcar Listo no mueven stock");
   current = await WarehouseService.changeItemStatus(order.id, order.items[0].id, "preparing", warehouse, current.version);
@@ -205,6 +206,7 @@ test("cuatro estados, preparación individual, versiones y entrega atómica", as
   assert.equal(await stock(2, 1), 8, "un reintento antiguo no duplica el descuento");
   current=await WarehouseService.changeItemStatus(order.id,order.items[0].id,'preparing',warehouse,current.version,1);
   assert.equal(await stock(2,1),10,'corregir un producto en reparto restituye sólo su cantidad');
+  current=await WarehouseService.changeItemStatus(order.id,order.items[0].id,'ready',warehouse,current.version,1);
   current=await WarehouseService.changeItemStatus(order.id,order.items[0].id,'dispatched',warehouse,current.version,1);
   current = await WarehouseService.changeOrderStatus(order.id, "delivered", 1, warehouse, current.version);
   assert.ok(current.items.every((item) => item.status === "delivered"));

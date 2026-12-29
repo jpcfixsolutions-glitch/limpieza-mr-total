@@ -1,3 +1,6 @@
+import {operationalOrder} from './warehouseOrderScope.js';
+import {activityPeriod} from './accountingPeriod.js';
+
 // Proyección de campos explícita: ninguna respuesta operativa del empleado
 // incluye precios, costos, totales ni condiciones de cuenta.
 function fieldsOnly(data,allowed) {
@@ -7,10 +10,12 @@ function fieldsOnly(data,allowed) {
 }
 
 export function employeeOrderInput(data,preview=false) {
-  fieldsOnly(data,preview?['items']:['customerId','items','observations','status','idempotencyKey']);
+  fieldsOnly(data,preview?['items','orderId']:['customerId','items','observations','status','idempotencyKey']);
   if(!Array.isArray(data.items)||!data.items.length) throw {status:400,message:'Agregá al menos un producto.'};
   for(const item of data.items) {
-    fieldsOnly(item,['productId','quantity']);
+    fieldsOnly(item,preview && data.orderId!=null?['id','productId','quantity']:['productId','quantity']);
+    if(!['number','string'].includes(typeof item.productId)||!['number','string'].includes(typeof item.quantity))
+      throw {status:400,message:'Producto o cantidad inválidos.'};
     const presentation=typeof item.productId==='string' && /^presentation:[1-9]\d*$/.test(item.productId);
     const liquid = typeof item.productId === 'string' && /^liquid:[1-9]\d*$/.test(item.productId);
     const productId = Number(item.productId);
@@ -21,7 +26,8 @@ export function employeeOrderInput(data,preview=false) {
       throw {status:400,message:'La cantidad debe ser válida: unidades enteras o litros con hasta tres decimales.'};
     }
   }
-  if(preview) return {items:data.items};
+  if(preview) return {items:data.items,orderId:data.orderId};
+  if(!['number','string'].includes(typeof data.customerId))throw {status:400,message:'Seleccioná un cliente.'};
   if(data.status!==undefined && data.status!=='confirmed') throw {status:403,message:'Los pedidos nuevos se registran en preparación.'};
   if(data.observations!==undefined && (typeof data.observations!=='string'||data.observations.length>2000)) throw {status:400,message:'Las observaciones deben ser texto de hasta 2000 caracteres.'};
   if(typeof data.idempotencyKey!=='string'||!data.idempotencyKey.trim()||data.idempotencyKey.length>160) throw {status:400,message:'El pedido necesita una clave de operación válida.'};
@@ -80,7 +86,7 @@ export function employeeOrder(order) {
     observations:order.observations,userId:order.userId,
     id: order.id, customerName: order.customerName, customerLastName: order.customerLastName,
     status: order.status, createdAt: order.createdAt, updatedAt: order.updatedAt,
-    readyAt: order.readyAt, deliveredAt: order.deliveredAt, version: order.version,
+    readyAt: order.readyAt, dispatchedAt: order.dispatchedAt, deliveredAt: order.deliveredAt, version: order.version,
     items: order.items.map((item) => ({
       id: item.id, productId: item.productId, productName: item.productName, quantity: item.quantity,
       unit: item.unit, liquidProductId: item.liquidProductId,presentationId:item.presentationId,unitsPerPack:item.unitsPerPack,code:item.code,snapshotPresentation:item.snapshotPresentation,
@@ -90,14 +96,18 @@ export function employeeOrder(order) {
   };
 }
 
+export function employeeOrders(orders,week=activityPeriod()) {
+  return orders.filter(order=>operationalOrder(order,week)).map(employeeOrder);
+}
+
 export function employeeOperations(data) {
   return {
     ...(data.packaging?{packaging:data.packaging}:{}),...(data.planning?{planning:data.planning}:{}),
-    orders: data.orders.map(employeeOrder),
+    orders: employeeOrders(data.orders,data.week),
     products: data.products.map(({ id, name, codbarra, codeAliases, stock, isAvailable, unit, containers, packTypeName, unitsPerPack, volume, presentationId, baseId, category,version,liquidProductId,reservedStock,availableStock }) => ({ id, name, codbarra, codeAliases, stock, isAvailable, unit, containers, packTypeName, unitsPerPack,volume,presentationId,baseId,category,version,liquidProductId,reservedStock,availableStock })),
     customers: data.customers.map(employeeCustomer),
     week: data.week,
-    counts: { soldWeek:data.counts.soldWeek, pending: data.counts.pending, inDelivery: data.counts.inDelivery, soldToday: data.counts.soldToday },
+    counts: { ready:data.counts.ready, soldWeek:data.counts.soldWeek, pending: data.counts.pending, inDelivery: data.counts.inDelivery, soldToday: data.counts.soldToday },
     ...(data.production?{production:employeeProduction(data.production)}:{}),
   };
 }

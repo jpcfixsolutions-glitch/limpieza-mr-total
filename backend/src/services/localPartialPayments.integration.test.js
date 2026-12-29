@@ -84,3 +84,50 @@ test('pago completo directo y rollback por fecha/caja inválida',async()=>{
   const fresh=(await daily.getAll()).find(x=>x.id===e.id);assert.equal(fresh.version,e.version);assert.equal(fresh.payments.length,0);
   const paid=await pay(e,10,'full-payment');assert.equal(paid.status,'paid');assert.equal(paid.totalPaid,10);assert.equal(paid.payments.length,1);
 });
+
+test('un pendiente variable acumula importes sin tocar cuotas, caja ni gastos cerrados',async()=>{
+  const add=(amount,idempotencyKey,reason='Romi')=>daily.create({reason,amount,method:'transferencia',status:'pending',idempotencyKey},1);
+  const original=await add(10000,'romi-base');
+  const partial=await pay(original,2500,'romi-payment');
+  const first=await add(5000,'romi-more','  ROMI  ');
+  assert.equal(first.id,original.id);
+  assert.equal(first.originalAmount,10000);
+  assert.equal(first.amount,15000);
+  assert.equal(first.totalPaid,2500);
+  assert.equal(first.balance,12500);
+  assert.equal(first.status,'partial');
+  assert.deepEqual(first.payments,partial.payments);
+  assert.deepEqual(first.additions.map(a=>a.amount),[5000]);
+  assert.equal((await add(10000,'romi-base')).balance,12500);
+  await assert.rejects(()=>pay(partial,100,'romi-stale'),e=>e.status===409);
+  const retries=await Promise.all([add(0.1,'romi-a'),add(0.1,'romi-a')]);
+  assert.equal(retries.filter(e=>e.duplicated).length,1);
+  await assert.rejects(()=>add(100,'romi-a'),e=>e.status===409);
+  await assert.rejects(()=>add(0.1,'romi-a','Otra'),e=>e.status===409);
+  await Promise.all([add(0.2,'romi-b'),add(5,'romi-c')]);
+  const open=(await daily.getAll()).filter(e=>e.reason==='Romi');
+  assert.equal(open.length,1);
+  assert.equal(open[0].balance,12505.3);
+  assert.equal(open[0].payments.length,1);
+  assert.equal((await client.execute("SELECT COUNT(*) n FROM daily_expenses WHERE lower(trim(reason))='romi'")).rows[0].n,1);
+  const paid=await pay(open[0],12505.3,'romi-finish');
+  assert.equal(paid.balance,0);
+  const next=await add(15,'romi-next');
+  assert.notEqual(next.id,paid.id);
+  assert.equal((await add(5000,'romi-more')).balance,0);
+  assert.equal((await add(15,'romi-next')).balance,15);
+  const distinct=await add(25,'other-romi','Romi Gómez');
+  assert.notEqual(next.id,distinct.id);
+  assert.equal((await add(30,'other-romi-two','  romi   GÓMEZ  ')).balance,55);
+});
+
+test('una obligación fija del mismo nombre queda separada del pendiente variable',async()=>{
+  await client.execute("INSERT INTO fixed_expenses(id,name,amount,active) VALUES(44,'Seguro',25,0)");
+  await client.execute("INSERT INTO daily_expenses(reason,amount,method,status,fixed_expense_id,period) VALUES('Seguro',25,'efectivo','pending',44,'2026-10')");
+  const payload={reason:'Seguro',amount:20,method:'efectivo',status:'pending'};
+  const variable=await daily.create({...payload,idempotencyKey:'variable-a'},1);
+  const increased=await daily.create({...payload,idempotencyKey:'variable-b'},1);
+  assert.equal(increased.id,variable.id);
+  assert.equal(increased.balance,40);
+  assert.equal((await daily.getAll()).find(e=>e.fixedExpenseId===44).balance,25);
+});

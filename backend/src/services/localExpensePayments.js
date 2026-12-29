@@ -17,9 +17,9 @@ export function expenseRow(row) {
     status:row.status,paidAt:row.paid_at,statusChangedAt:row.status_changed_at,paymentRegisterId:row.payment_register_id,
     fixedExpenseId:row.fixed_expense_id,period:row.period,idempotencyKey:row.idempotency_key,version:row.version,userId:row.user_id};
 }
-export async function auditExpense(tx,before,after,userId,action) {
+export async function auditExpense(tx,before,after,userId,action,addition) {
   await tx.run(sql`INSERT INTO local_expense_audit(expense_id,action,snapshot,user_id,created_at)
-    VALUES(${after.id},${action},${JSON.stringify({before,after})},${userId??null},${getArgentinaTime().datetime})`);
+    VALUES(${after.id},${action},${JSON.stringify({before,after,addition})},${userId??null},${getArgentinaTime().datetime})`);
 }
 export async function paidDetails(tx,data) {
   const paidAt=paymentTimestamp(data.paidAt), method=paymentMethod(data.method);

@@ -1,4 +1,6 @@
 import {sql} from 'drizzle-orm';
+import {allocateStock,stockId} from './warehouseProduction.js';
+import {orderCounts} from './warehouseOrderScope.js';
 import {db} from '../db/client.js';
 import {runWarehouseTransaction} from './warehouseTransaction.js';
 import {cordobaNow} from '../db/timeUtils.js';
@@ -16,28 +18,73 @@ async function audit(tx,task,userId,operation,before,after,notes='',quantity=0,k
  await tx.run(sql`INSERT INTO warehouse_production_events(task_id,user_id,operation,quantity,notes,occurred_at,before_json,after_json,idempotency_key,request_json) VALUES(${task.id},${userId||null},${operation},${quantity},${notes},${cordobaNow()},${before?JSON.stringify(before):null},${JSON.stringify(after)},${key},${request})`);
 }
 
-// Única asignación FIFO de unidades físicas y granel, separada de planificación futura.
+function activeDemand(tx,unit,filter=sql``){
+ return rows(tx,sql`SELECT i.id itemId,i.order_id orderId,i.product_id productId,i.product_name productName,
+  i.liquid_product_id liquidProductId,i.presentation_id presentationId,i.quantity,
+  (i.operational_status='ready') reservedPriority,o.created_at createdAt
+  FROM warehouse_order_items i JOIN warehouse_orders o ON o.id=i.order_id
+  WHERE o.business_unit_id=${unit.id} AND o.status NOT IN ('draft','cancelled') AND o.delivered_at IS NULL
+  AND i.removed_at IS NULL AND i.operational_status IN ('preparing','ready') ${filter}`);
+}
+
+async function physicalStock(tx,unit,presentations,demand){
+ const stock=new Map(presentations.map(p=>['presentation:'+p.id,p.stock_units]));
+ if(demand.some(i=>!i.presentationId&&!i.liquidProductId)){
+  for(const row of await rows(tx,sql`SELECT product_id,stock FROM business_unit_products WHERE business_unit_id=${unit.id}`))
+   stock.set(row.product_id,row.stock);
+ }
+ if(demand.some(i=>i.liquidProductId)){
+  for(const row of await rows(tx,sql`SELECT p.id,SUM(c.content_ml) ml FROM warehouse_liquid_products p
+    JOIN warehouse_liquid_containers c ON c.product_id=p.id WHERE c.location='WAREHOUSE' GROUP BY p.id`))
+   stock.set('liquid:'+row.id,row.ml/1000);
+ }
+ return stock;
+}
+
+function supplyReason(line,p,b,tachos){
+ if(!line.presentationId)return line.liquidProductId?'legacyLiquid':'legacyProduct';
+ if(!p||!b)return 'missingCatalog';
+ const reference=JSON.parse(p.reference_json||'{}');
+ if(reference.capacityPending||!(p.quantity_per_unit>0))return 'capacity';
+ if(b.mode!=='bulk')return reference.bulkLinkPending?'bulkLink':'purchase';
+ if(p.tacho_id&&!tachos.some(t=>t.id===p.tacho_id&&t.base_id===b.id))return 'tacho';
+ return null;
+}
+
 export async function productionPlan(tx,unit,baseIds=null){
  unitCheck(unit);
  const filter=baseIds?sql`AND b.id IN (${sql.join(baseIds.length?baseIds.map(id=>sql`${id}`):[sql`0`],sql`,`)})`:sql``;
  const bases=await rows(tx,sql`SELECT b.* FROM warehouse_bases b WHERE 1=1 ${filter}`);
  const ids=bases.map(b=>b.id),inIds=sql.join(ids.length?ids.map(id=>sql`${id}`):[sql`0`],sql`,`);
  const presentations=await rows(tx,sql`SELECT p.* FROM warehouse_presentations p WHERE p.base_id IN (${inIds})`);
- const demand=await rows(tx,sql`SELECT i.id itemId,i.order_id orderId,i.presentation_id presentationId,i.quantity,(i.operational_status='ready') reservedPriority,o.created_at createdAt FROM warehouse_order_items i JOIN warehouse_orders o ON o.id=i.order_id JOIN warehouse_presentations p ON p.id=i.presentation_id WHERE o.business_unit_id=${unit.id} AND o.status NOT IN ('draft','cancelled') AND o.delivered_at IS NULL AND i.removed_at IS NULL AND i.operational_status IN ('preparing','ready') AND p.base_id IN (${inIds}) ORDER BY CASE i.operational_status WHEN 'ready' THEN 0 ELSE 1 END,o.created_at,o.id,i.id`);
+ const demand=await activeDemand(tx,unit,baseIds?sql`AND i.presentation_id IN (SELECT id FROM warehouse_presentations WHERE base_id IN (${inIds}))`:sql``);
  const manual=await rows(tx,sql`SELECT * FROM warehouse_production_tasks WHERE business_unit_id=${unit.id} AND origin='manual' AND status IN ${sql.raw(active)} AND base_id IN (${inIds}) ORDER BY requested_at,id`);
  const tachos=(await readTachos(tx,ids)).filter(t=>t.active);
  const byP=new Map(presentations.map(p=>[p.id,p])),byB=new Map(bases.map(b=>[b.id,b]));
- const physical=new Map(presentations.map(p=>[p.id,p.stock_units]));
+ const physical=await physicalStock(tx,unit,presentations,demand);
+ const shortages=[];
  const bulk=new Map([...bases.map(b=>[poolKey(b.id,null),b.stock_qty]), ...tachos.map(t=>[poolKey(t.base_id,t.id),t.stock_ml])]);
  const requiredByPool=new Map();
  const manualRemaining=new Map(manual.map(t=>[t.id,Math.max(0,t.target_qty-t.completed_qty)])),manualSources=new Map(manual.map(t=>[t.id,[]]));
  const packaging=new Map(),production=new Map(),reservations=[];
- for(const d of demand){
-  const p=byP.get(d.presentationId),b=byB.get(p.base_id),assigned=Math.min(d.quantity,physical.get(p.id)),missing=d.quantity-assigned;
-  physical.set(p.id,physical.get(p.id)-assigned);
+ const stock=new Map(presentations.map(p=>[p.id,{presentationId:p.id,reservedUnits:0,availableUnits:p.stock_units,pendingUnits:0}]));
+ for(const d of allocateStock(demand,physical)){
+  const p=byP.get(d.presentationId),b=byB.get(p?.base_id),{assigned,missing}=d;
   const source={orderId:d.orderId,itemId:d.itemId,createdAt:d.createdAt,requestedUnits:d.quantity,assignedUnits:assigned,packagingUnits:missing};
-  reservations.push({...source,presentationId:p.id,baseId:b.id});
-  if(!missing||b.mode!=='bulk')continue;
+  if(p&&b){
+   const balance=stock.get(p.id);
+   balance.reservedUnits+=assigned;
+   balance.availableUnits-=assigned;
+   balance.pendingUnits+=missing;
+   reservations.push({...source,presentationId:p.id,baseId:b.id});
+  }
+  if(!missing)continue;
+  const reason=supplyReason(d,p,b,tachos);
+  if(reason){
+   shortages.push({orderId:d.orderId,itemId:d.itemId,productId:stockId(d),productName:d.productName,
+    quantity:d.quantity,assignedStock:assigned,toProduce:missing,unit:d.liquidProductId?'L':'u.',reason});
+   continue;
+  }
   const pool=poolKey(b.id,p.tacho_id),available=bulk.get(pool)??0;
   const needed=missing*p.quantity_per_unit,assignedBulk=Math.min(needed,available);
   bulk.set(pool,available-assignedBulk);
@@ -56,9 +103,8 @@ export async function productionPlan(tx,unit,baseIds=null){
  const legacyBulk=bases.map(b=>balance(b.id,null,b.stock_qty));
  const formulaBalances=new Map(legacyBulk.map(({baseId,tachoId,...qty})=>[baseId,{baseId,...qty}]));
  for(const entry of tachoBalances){const total=formulaBalances.get(entry.baseId);for(const field of ['stockQty','availableQty','reservedQty','shortageQty'])total[field]+=entry[field];}
- return {bases,presentations,demand,manual,manualSources,packaging:[...packaging.values()],production:[...production.values()],reservations,
-  stock:presentations.map(p=>({presentationId:p.id,reservedUnits:p.stock_units-physical.get(p.id),availableUnits:physical.get(p.id),pendingUnits:reservations.filter(r=>r.presentationId===p.id).reduce((n,r)=>n+r.packagingUnits,0)})),
-  bulk:[...formulaBalances.values()],legacyBulk,tachos:tachoBalances};
+ return {bases,presentations,demand,shortages,manual,manualSources,packaging:[...packaging.values()],production:[...production.values()],reservations,
+  stock:[...stock.values()],bulk:[...formulaBalances.values()],legacyBulk,tachos:tachoBalances};
 }
 
 export async function syncProductionTasks(tx,unit,baseIds=null){
@@ -109,20 +155,17 @@ export async function syncForPresentations(tx,unit,presentationIds){
 
 // Reserva lógica FIFO: se hace cumplir tanto al preparar como al consumir.
 export async function assertOrderPhysicalAllocation(tx,unit,order,items,before){
- const other=await rows(tx,sql`SELECT i.id,i.order_id orderId,i.product_id productId,i.liquid_product_id liquidProductId,i.presentation_id presentationId,i.quantity,(i.operational_status='ready') reservedPriority,o.created_at createdAt FROM warehouse_order_items i JOIN warehouse_orders o ON o.id=i.order_id WHERE o.business_unit_id=${unit.id} AND o.id<>${order.id} AND o.status NOT IN ('draft','cancelled') AND o.delivered_at IS NULL AND i.removed_at IS NULL AND i.operational_status IN ('preparing','ready')`);
+ const other=await activeDemand(tx,unit,sql`AND o.id<>${order.id}`);
  const own=items.flatMap(i=>{
   const old=before.find(b=>b.id===i.id),consumed=old&&['dispatched','delivered'].includes(old.preparationStatus)&&['dispatched','delivered'].includes(i.preparationStatus)?old.quantity:0;
   const quantity=Math.max(0,i.quantity-consumed),requireStock=['ready','dispatched','delivered'].includes(i.preparationStatus),reserved=old?.preparationStatus==='ready'?Math.min(quantity,old.quantity):0;
-  return [{...i,quantity:reserved,reservedPriority:true},{...i,quantity:quantity-reserved,reservedPriority:false}].filter(r=>r.quantity>0).map(r=>({...r,orderId:order.id,createdAt:order.createdAt,requireStock}));
+  return [{...i,quantity:reserved,reservedPriority:true},{...i,quantity:quantity-reserved,reservedPriority:false}].filter(r=>r.quantity>0).map(r=>({...r,itemId:i.id,orderId:order.id,createdAt:order.createdAt,requireStock}));
  });
- const inventory=await rows(tx,sql`SELECT p.id,'presentation' kind,p.stock_units stock FROM warehouse_presentations p UNION ALL SELECT b.product_id,'product',b.stock FROM business_unit_products b WHERE b.business_unit_id=${unit.id} UNION ALL SELECT p.id,'liquid',COALESCE(SUM(c.content_ml),0)/1000.0 FROM warehouse_liquid_products p LEFT JOIN warehouse_liquid_containers c ON c.product_id=p.id AND c.location='WAREHOUSE' GROUP BY p.id`);
- const key=i=>i.presentationId?'presentation:'+i.presentationId:i.liquidProductId?'liquid:'+i.liquidProductId:'product:'+i.productId;
- const stock=new Map(inventory.map(i=>[i.kind+':'+i.id,Number(i.stock)])),allocations=new Map();
- for(const i of [...other,...own].sort((a,b)=>Number(!!b.reservedPriority)-Number(!!a.reservedPriority)||String(a.createdAt).localeCompare(String(b.createdAt))||a.orderId-b.orderId||a.id-b.id)){
-  const k=key(i),available=stock.get(k)||0,assigned=Math.min(available,i.quantity);stock.set(k,Math.max(0,available-assigned));allocations.set(i.id,(allocations.get(i.id)||0)+assigned);
-  if(i.requireStock&&assigned+0.000001<i.quantity)fail('Falta stock físico asignable al pedido. Completá elaboración/envasado y respetá los pedidos anteriores.',409);
+ const demand=[...other,...own];
+ const inventory=await physicalStock(tx,unit,await rows(tx,sql`SELECT id,stock_units FROM warehouse_presentations`),demand);
+ for(const i of allocateStock(demand,inventory)){
+  if(i.requireStock&&i.missing)fail('Falta stock físico asignable al pedido. Completá elaboración/envasado y respetá los pedidos anteriores.',409);
  }
- return allocations;
 }
 
 export const WarehouseProductionTasks={
@@ -132,7 +175,7 @@ export const WarehouseProductionTasks={
   const page=integer(query.page??1,'Página',1);
   const tasks=await rows(tx,sql`SELECT t.*,b.name baseName,b.unit,p.quantity_per_unit capacity,w.name tachoName,COALESCE(p.name,b.name||CASE WHEN b.variety<>'' THEN ' · '||b.variety ELSE '' END) name FROM warehouse_production_tasks t JOIN warehouse_bases b ON b.id=t.base_id LEFT JOIN warehouse_presentations p ON p.id=t.presentation_id LEFT JOIN warehouse_tachos w ON w.id=t.tacho_id WHERE t.business_unit_id=${unit.id} ${filter} ORDER BY CASE t.status WHEN 'in_progress' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END,t.requested_at,t.id LIMIT 100 OFFSET ${(page-1)*100}`);
   const [summary]=await rows(tx,sql`SELECT COALESCE(SUM(CASE WHEN t.kind='production' AND b.unit='L' THEN max(0,t.target_qty-t.completed_qty) ELSE 0 END),0) pendingMl,COALESCE(SUM(CASE WHEN t.kind='packaging' THEN max(0,t.target_qty-t.completed_qty) ELSE 0 END),0) pendingUnits,COUNT(DISTINCT CASE WHEN t.kind='production' THEN t.base_id END) bases,COUNT(DISTINCT t.presentation_id) presentations,SUM(t.status='pending') pendingTasks,SUM(t.status='in_progress') inProgress FROM warehouse_production_tasks t JOIN warehouse_bases b ON b.id=t.base_id WHERE t.business_unit_id=${unit.id} AND t.status IN ${sql.raw(active)}`);
-  return {tasks:tasks.map(t=>taskView({...t,availableQty:t.kind==='packaging'?plan.packaging.find(p=>p.presentationId===t.presentation_id)?.assignedBulk||0:0})),summary:{...summary,pendingLiters:Number(summary.pendingMl)/1000},stock:plan.stock,bulk:plan.bulk,tachos:plan.tachos,packaging:plan.packaging,reservations:plan.reservations,page};
+  return {tasks:tasks.map(t=>taskView({...t,availableQty:t.kind==='packaging'?plan.packaging.find(p=>p.presentationId===t.presentation_id)?.assignedBulk||0:0})),summary:{...summary,pendingLiters:Number(summary.pendingMl)/1000},shortages:plan.shortages,stock:plan.stock,bulk:plan.bulk,tachos:plan.tachos,packaging:plan.packaging,reservations:plan.reservations,page};
  });},
  async saveManual(unit,data,userId,id=null){unitCheck(unit);return runWarehouseTransaction(async tx=>{
   const allowed=['baseId','tachoId','quantity','notes','requestedAt','assignable','expectedVersion','idempotencyKey','cancel'];if(Object.keys(data).some(k=>!allowed.includes(k)))fail('Campos de solicitud inválidos.');
@@ -191,6 +234,10 @@ export const WarehouseProductionTasks={
 
 export async function warehouseOverview(unit){unitCheck(unit);return runWarehouseTransaction(async tx=>{
  const week=activityPeriod('week',cordobaNow().slice(0,10));
- const [counts]=await rows(tx,sql`SELECT COALESCE(SUM(status IN ('confirmed','preparing') AND delivered_at IS NULL),0) pending,COALESCE(SUM(status IN ('confirmed','preparing') AND ready_at IS NOT NULL AND delivered_at IS NULL),0) ready,COALESCE(SUM(status='dispatched' AND delivered_at IS NULL),0) inDelivery,COALESCE(SUM(delivered_at>=${week.start} AND delivered_at<${week.end} AND status<>'cancelled'),0) soldWeek FROM warehouse_orders WHERE business_unit_id=${unit.id}`);
+ const orders=await rows(tx,sql`SELECT o.id,o.status,o.delivered_at deliveredAt,
+    group_concat(DISTINCT i.operational_status) states
+    FROM warehouse_orders o LEFT JOIN warehouse_order_items i ON i.order_id=o.id AND i.removed_at IS NULL
+    WHERE o.business_unit_id=${unit.id} AND o.status NOT IN ('draft','cancelled') GROUP BY o.id`);
+ const counts=orderCounts(orders,week);
  const production=await WarehouseProductionTasks.list(unit,{},tx);return {week,counts,production};
 });}

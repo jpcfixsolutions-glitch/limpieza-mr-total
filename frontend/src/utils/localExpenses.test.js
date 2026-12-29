@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { paidExpensesInRange, sumExpenses, cashExpensesForRegister, groupLocalExpenses } from './localExpenses.js';
+import { paidExpensesInRange, sumExpenses, cashExpensesForRegister, groupLocalExpenses, pendingByName } from './localExpenses.js';
 
 test('pendientes no afectan saldos y los pagos se agrupan por su fecha efectiva y caja',()=>{
   const expenses=[
@@ -50,4 +50,22 @@ test('cuotas de un mismo gasto se imputan por pago y no se suma el original al c
   assert.equal(sumExpenses(paidExpensesInRange([expense],'2026-11-01','2026-11-01')),40000);
   assert.equal(cashExpensesForRegister([expense],1),50000);assert.equal(cashExpensesForRegister([expense],2),60000);
   assert.equal(sumExpenses(paidExpensesInRange([{...expense,status:'partial',payments:expense.payments.slice(0,1)}])),50000);
+});
+
+test('Romi tiene un solo saldo con registros previos y pagos parciales, sin mezclar fijos ni personas',()=>{
+  const expenses=[
+    {id:1,reason:' ROMI ',amount:10000,totalPaid:2500,balance:7500},
+    {id:2,reason:'Romi',amount:5000,totalPaid:0,balance:5000},
+    {id:3,reason:'romi',amount:2000,totalPaid:2000,balance:0},
+    {id:4,reason:'Romi',amount:3000,totalPaid:0,balance:3000,fixedExpenseId:10},
+    {id:5,reason:'Romi Gómez',amount:1500,totalPaid:0,balance:1500},
+  ];
+  const pending=pendingByName(expenses,'romi');
+  assert.deepEqual(pending.expenses.map(e=>e.id),[1,2]);
+  assert.equal(pending.amount,15000);
+  assert.equal(pending.totalPaid,2500);
+  assert.equal(pending.balance,12500);
+  assert.equal(groupLocalExpenses(expenses)[0].balance,12500);
+  assert.equal(pendingByName(expenses,'ROMI   GÓMEZ').balance,1500);
+  assert.equal(pendingByName(expenses,'Ro'),undefined);
 });

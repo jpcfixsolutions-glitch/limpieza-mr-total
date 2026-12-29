@@ -1,3 +1,4 @@
+import {operationalOrder} from './warehouseOrderScope.js';
 import {syncForPresentations,assertOrderPhysicalAllocation} from './warehouseProductionTasks.js';
 import {quotePresentation} from './warehouseCatalogRules.js';
 import {movePresentationStock} from './warehouseCatalog.service.js';
@@ -36,12 +37,15 @@ export async function mutateWarehouseOrder(id, data, userId, unit, employee = fa
   if (!Number.isSafeInteger(data.expectedVersion) || data.expectedVersion < 0) fail(400, 'Actualizá el pedido antes de modificarlo.');
   return runWarehouseTransaction(async tx => {
     const [order] = await tx.select().from(orders).where(and(eq(orders.id, Number(id)), eq(orders.businessUnitId, unit.id)));
-    if (!order) fail(404, 'Pedido no encontrado.');
+    if (!order || (employee && !operationalOrder(order))) fail(404, 'Pedido no encontrado.');
     if (order.version !== data.expectedVersion) fail(409, 'El pedido cambió en otra sesión. Actualizá antes de reintentar.');
     if (order.status==='cancelled' && data.operation==='status' && data.status==='cancelled') return {...(await hydrateOrders([order],tx))[0],duplicated:true};
     if (order.status === 'cancelled') fail(409, 'El pedido está cancelado.');
     const before = (await tx.select().from(items).where(eq(items.orderId, order.id))).filter(i => !i.removedAt);
-    if(data.operation==='status' && data.status!=='cancelled' && order.status!=='draft' && before.filter(i=>!data.itemId||i.id===Number(data.itemId)).length && before.filter(i=>!data.itemId||i.id===Number(data.itemId)).every(i=>i.preparationStatus===data.status)) return {...(await hydrateOrders([order],tx))[0],duplicated:true};
+    if(data.operation==='status' && data.status!=='cancelled' && order.status!=='draft') {
+      const current=data.itemId ? before.find(i=>i.id===Number(data.itemId))?.preparationStatus : minimumOrderState(before);
+      if(current===data.status)return {...(await hydrateOrders([order],tx))[0],duplicated:true};
+    }
     let active = before.map(i => ({ ...i }));
     const now = cordobaNow();
     const values = { version: order.version + 1, updatedAt: now };
@@ -101,9 +105,12 @@ export async function mutateWarehouseOrder(id, data, userId, unit, employee = fa
       } else {
         if (!operationalStates.includes(requested)) fail(400, 'Estado inválido.');
         if (data.itemId && !active.some(i => i.id === Number(data.itemId))) fail(404, 'Producto del pedido no encontrado.');
+        const advancing = !data.itemId && operationalStates.indexOf(requested) > operationalStates.indexOf(minimumOrderState(active));
         for (const item of active) if (!data.itemId || item.id === Number(data.itemId)) {
-          if(employee&&requested==='dispatched'&&!['ready','dispatched'].includes(item.preparationStatus))fail(409,'Primero prepará el producto y marcalo elaborado.');
-          if(employee&&requested==='delivered'&&!['dispatched','delivered'].includes(item.preparationStatus))fail(409,'Hay productos que todavía no salieron a reparto.');
+          // Avanzar el conjunto nunca revierte líneas que ya salieron o se entregaron.
+          if(advancing && operationalStates.indexOf(item.preparationStatus)>=operationalStates.indexOf(requested)) continue;
+          if(requested==='dispatched'&&!['ready','dispatched'].includes(item.preparationStatus))fail(409,'Primero prepará el producto y marcalo elaborado.');
+          if(requested==='delivered'&&!['dispatched','delivered'].includes(item.preparationStatus))fail(409,'Hay productos que todavía no salieron a reparto.');
           item.preparationStatus = requested;
           item.allocations = data.liquidAllocations?.[item.id];
         }

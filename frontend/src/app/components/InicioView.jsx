@@ -1,7 +1,7 @@
 import {Input, Form} from './FormControls.jsx';
 import {ModalShell} from './ModalShell.jsx';
 import { LocalExpensesPanel } from './LocalExpensesPanel.jsx';
-import { cashExpensesForRegister, sumExpenses } from '../../utils/localExpenses.js';
+import { cashExpensesForRegister, sumExpenses, groupLocalExpenses } from '../../utils/localExpenses.js';
 import { useState, useEffect } from "react";
 import { TrendingUp, Activity, Clock, Lock, Unlock, Receipt, Package, Wallet, BookUp, PackageMinus, X, Printer } from "lucide-react";
 import { toast } from "sonner";
@@ -136,7 +136,8 @@ export function InicioView({ isCajaOpen, onOpenCaja, onCloseCaja, transactions, 
   });
 
   const ventasHoy = isCajaOpen ? transactions.reduce((sum, t) => sum + t.total, 0) : 0;
-  const totalExpenses = sumExpenses(expenses.map(e=>({amount:e.balance})));
+  const expenseGroups = groupLocalExpenses(expenses);
+  const totalExpenses = sumExpenses(expenseGroups.map(e=>({amount:e.balance})));
 
   const handleConfirmOpen = async (amount) => {
     try {
@@ -325,10 +326,12 @@ export function InicioView({ isCajaOpen, onOpenCaja, onCloseCaja, transactions, 
               {expenses.length === 0 ? (
                 <p className="text-foreground/60 text-sm font-medium">Sin gastos configurados</p>
               ) : (
-                expenses.map((expense) => (
-                  <div key={expense.id} className="flex items-center justify-between">
-                    <span className="text-foreground/80 font-medium">{expense.reason} · {expense.status==='paid'?'Pagado':expense.status==='partial'?'Parcialmente pagado':'Pendiente'}</span>
-                    <span className="text-foreground font-bold">${expense.amount.toLocaleString()}</span>
+                expenseGroups.map(group => (
+                  <div key={group.key} className="flex items-center justify-between gap-3">
+                    <span className="min-w-0 break-words text-foreground/80 font-medium">
+                      {group.reason} · {group.balance===0?'Pagado':group.expenses.some(e=>e.status==='partial')?'Parcialmente pagado':'Pendiente'}
+                    </span>
+                    <span className="shrink-0 font-bold">{(group.balance||group.amount).toLocaleString('es-AR',{style:'currency',currency:'ARS'})}</span>
                   </div>
                 ))
               )}
@@ -336,7 +339,7 @@ export function InicioView({ isCajaOpen, onOpenCaja, onCloseCaja, transactions, 
             <div className="mt-auto pt-6 border-t border-foreground/15 shrink-0">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-foreground/80 font-medium">Pendientes de pago:</span>
-                <span className="text-foreground font-black">${totalExpenses.toLocaleString()}</span>
+                <span className="text-foreground font-black">{totalExpenses.toLocaleString('es-AR',{style:'currency',currency:'ARS'})}</span>
               </div>
             </div>
           </div>

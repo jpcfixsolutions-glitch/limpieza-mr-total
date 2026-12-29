@@ -8,10 +8,14 @@ export function cashExpensesForRegister(expenses,registerId) {
   return sumExpenses(paidExpensesInRange(expenses).filter(e=>e.paymentRegisterId===registerId&&e.method==='efectivo'));
 }
 
+export function localExpenseName(reason) {
+  return String(reason ?? '').normalize('NFC').trim().replace(/\s+/g,' ');
+}
+
 export function groupLocalExpenses(expenses) {
   const groups = new Map();
   for (const expense of expenses) {
-    const reason = String(expense.reason ?? "").normalize("NFC").trim().replace(/\s+/g, " ");
+    const reason = localExpenseName(expense.reason);
     const key = reason && expense.fixedExpenseId == null
       ? `variable:${reason.toLocaleLowerCase("es-AR")}`
       : `expense:${expense.id}`;
@@ -19,5 +23,15 @@ export function groupLocalExpenses(expenses) {
     group.expenses.push(expense);
     groups.set(key, group);
   }
-  return [...groups.values()];
+  return [...groups.values()].map(group=>{
+    const amount=sumExpenses(group.expenses);
+    const totalPaid=sumExpenses(group.expenses.map(e=>({amount:e.totalPaid})));
+    const balance=sumExpenses(group.expenses.map(e=>({amount:e.balance})));
+    return {...group,amount,totalPaid,balance};
+  });
+}
+
+export function pendingByName(expenses,reason) {
+  const key='variable:'+localExpenseName(reason).toLocaleLowerCase('es-AR');
+  return groupLocalExpenses(expenses.filter(e=>e.balance>0)).find(group=>group.key===key);
 }

@@ -4,7 +4,17 @@
 
 En Estadísticas → Finanzas → Gastos del Local, Registrar pago abre un modal con concepto, importe original, total abonado, saldo pendiente, importe inicial cero, fecha/hora argentina, método (efectivo o transferencia), observación y opción para completar el saldo. El saldo posterior se muestra antes de confirmar. Los filtros incluyen pendientes (también parciales), parcialmente pagados, pagos efectuados, completamente pagados y todos. El historial muestra cada cuota y las reversiones previas.
 
-El importe original no se modifica. Cada cuota genera un registro independiente. El gasto sale de pendientes al cancelar el saldo. Inicio también muestra el estado parcial y suma únicamente los saldos pendientes.
+Cada cuota genera un registro independiente y reduce el saldo sin cambiar el importe adeudado originalmente. El gasto sale de pendientes al cancelar el saldo. Inicio también muestra el estado parcial y suma únicamente los saldos pendientes.
+
+## Sumar al pendiente de una persona
+
+En los gastos variables del Local, **Sumar al pendiente** permite escribir sólo el importe adicional. También se puede ingresar el mismo motivo desde **Agregar gasto variable**. Antes de confirmar, la pantalla muestra el saldo actual y el previsto.
+
+El sistema identifica el motivo por el texto completo, ignorando mayúsculas y espacios repetidos. Para distinguir personas con el mismo nombre, usá nombres completos o referencias distintas. Los gastos fijos y los importes que se registran como ya pagados quedan separados.
+
+Si hay saldo, el servidor aumenta el importe total de la obligación abierta y conserva el mismo identificador, los pagos anteriores y su caja. **Detalle de importes** muestra la carga inicial y cada incremento con su fecha. Una vez cancelado el saldo, la siguiente carga inicia otra obligación.
+
+Los registros anteriores que ya estaban separados conservan sus identificadores y sus pagos individuales. Inicio y Pagos pendientes muestran la suma de los saldos por motivo. Si hay varios abiertos con el mismo motivo, el incremento se aplica al más reciente. El historial de incrementos y las claves de reintento se guardan en la auditoría existente. Esta corrección no requiere migrar datos.
 
 ## Base de datos y compatibilidad
 

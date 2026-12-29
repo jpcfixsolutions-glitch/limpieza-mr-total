@@ -183,6 +183,7 @@ test('precios por bulto y unidades, pedidos con faltantes, costo histórico y re
  let order=await WarehouseService.createOrder({customerId:2,status:'confirmed',items:[{productId:'presentation:'+bottle.id,packs:2,looseUnits:3,priceLevel:'auto'}]},1,warehouse);
  assert.equal(order.items[0].quantity,19);assert.equal(order.total,245);
  const bulkBefore=(await refresh()).bases.find(b=>b.id===base.id).stock_qty;
+ for(const status of ['ready','dispatched']) order=await WarehouseService.changeOrderStatus(order.id,status,1,warehouse,order.version);
  order=await WarehouseService.changeOrderStatus(order.id,'delivered',1,warehouse,order.version);
  assert.equal((await refresh()).bases.find(b=>b.id===base.id).stock_qty,bulkBefore,'la venta no descuenta granel');
  const originalCost=order.items[0].unitCost;

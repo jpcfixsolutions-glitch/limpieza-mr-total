@@ -38,7 +38,10 @@ const toastOptions = {
 export default function App() {
   const [warehouseFilter,setWarehouseFilter]=useState('');
   const navigateWarehouse=(view,filter='')=>{setWarehouseFilter(filter);setActiveView(view);};
-  const [activeView, setActiveView] = useState(() => JSON.parse(localStorage.getItem("user") || "null")?.role === "EMPLEADO_GALPON" ? "warehouse-home" : "ventas");
+  const [activeView, setActiveView] = useState(() => {
+    const role=JSON.parse(localStorage.getItem("user") || "null")?.role;
+    return role==="EMPLEADO_GALPON" || (role==="admin" && localStorage.getItem("businessUnit")==="WAREHOUSE") ? "warehouse-home" : "ventas";
+  });
   const [user, setUser] = useState(() => {
     const stored = localStorage.getItem("user");
     return stored ? JSON.parse(stored) : null;
@@ -241,7 +244,7 @@ export default function App() {
         {appLoading && <Loader fullScreen />}
         <Sidebar
           activeView={activeView}
-          onViewChange={(view) => { if (!isEmployee || ["warehouse-home", "warehouse-orders", "warehouse-stock", "warehouse-production", "warehouse-delivery"].includes(view)) view==='warehouse-delivery'?navigateWarehouse('warehouse-orders','dispatched'):navigateWarehouse(view); }}
+          onViewChange={(view) => { if (!isEmployee || ["warehouse-home", "warehouse-orders", "warehouse-stock", "warehouse-production", "warehouse-delivery"].includes(view)) navigateWarehouse(view); }}
           role={user.role}
           onLogout={handleLogout}
           businessUnit={businessUnit}
@@ -249,8 +252,8 @@ export default function App() {
         />
 
         {businessUnit === "WAREHOUSE" && activeView === "warehouse-home" && <WarehouseOperationalHome user={user} onNavigate={navigateWarehouse}/>}
-        {businessUnit === "WAREHOUSE" && activeView === "warehouse-production" && <WarehouseProductionView user={user}/>}
-        {businessUnit === "WAREHOUSE" && activeView === "warehouse-orders" && <WarehouseOrdersView user={user} initialFilter={warehouseFilter}/>}
+        {businessUnit === "WAREHOUSE" && activeView === "warehouse-production" && <WarehouseProductionView user={user} onNavigate={navigateWarehouse}/>}
+        {businessUnit === "WAREHOUSE" && ["warehouse-orders","warehouse-delivery"].includes(activeView) && <WarehouseOrdersView key={activeView+JSON.stringify(warehouseFilter)} user={user} delivery={activeView==="warehouse-delivery"} initialFilter={warehouseFilter}/>}
           {businessUnit === "WAREHOUSE" && activeView === "warehouse-stock" && <WarehouseCatalogView employee={isEmployee}/>}
         {businessUnit === "WAREHOUSE" && user.role === "admin" && activeView === "warehouse-customers" && <WarehouseCustomersView />}
         {businessUnit === "WAREHOUSE" && user.role === "admin" && activeView === "warehouse-settings" && <WarehouseSettingsView />}

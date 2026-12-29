@@ -210,6 +210,7 @@ test('pedidos: mínimo individual, edición parcial y en reparto, diferencias de
  assert.equal((await CustomerService.getDetail(2,warehouse)).debt,18);
  order=await WarehouseService.reopenOrder(order.id,{expectedVersion:order.version,reason:'Corrección controlada'},1,warehouse);
  assert.equal((await CustomerService.getDetail(2,warehouse)).debt,0);assert.equal(await stock(),before);
+ order=await change(order,'dispatched');
  order=await change(order,'delivered');assert.equal((await CustomerService.getDetail(2,warehouse)).debt,18);
  assert.equal(await stock(1),localBefore);
  assert.ok((await client.execute('SELECT * FROM warehouse_order_audit WHERE user_id=4')).rows.length>=4);
@@ -231,6 +232,7 @@ test('líquidos: cantidades decimales en reparto ajustan sólo diferencias y la 
  const get=async()=>(await liquids.list(warehouse)).find(p=>p.name==='Líquido para editar');
  let p=await get(),order=await create([{productId:p.id,quantity:1.25,unitPrice:20},{productId:1,quantity:1,unitPrice:18}]);
  const itemId=order.items[0].id,source=p.containers.find(c=>c.location==='WAREHOUSE');
+ order=await WarehouseService.changeItemStatus(order.id,itemId,'ready',warehouse,order.version,4);
  order=await WarehouseService.changeItemStatus(order.id,itemId,'dispatched',warehouse,order.version,4,{[itemId]:[{containerId:source.id,liters:1.25}]});
  assert.equal((await get()).stock,8.75);
  const payload=qty=>({expectedVersion:order.version,items:order.items.map(i=>({id:i.id,productId:i.productId,quantity:i.id===itemId?qty:i.quantity}))});
@@ -257,7 +259,7 @@ test('gestión semanal: creación y entrega entre semanas, caja sin pagos y pend
   assert.ok((await WarehouseService.operations(warehouse)).orders.some(o=>o.id===order.id));
   const pending=await WarehouseActivityService.stats(warehouse,{period:'week',date:'2026-12-08'});
   assert.ok(pending.operations.previousPending>=1);
-  order=await change(order,'delivered');
+  for(const status of ['ready','dispatched','delivered'])order=await change(order,status);
   const first=await WarehouseActivityService.stats(warehouse,{period:'week',date:'2026-12-04'});
   const second=await WarehouseActivityService.stats(warehouse,{period:'week',date:'2026-12-08'});
   assert.equal(first.summary.orderCents,0);assert.equal(second.summary.orderCents,1800);

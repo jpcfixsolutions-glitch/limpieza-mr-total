@@ -405,6 +405,7 @@ export function EstadisticasView() {
       {activePage === "finances" && <div className="mb-8"><LocalExpensesPanel onChange={setGastosDiarios}/></div>}
       {showExpenseModal && (
         <DailyExpenseModal
+          expenses={gastosDiarios}
           onClose={() => setShowExpenseModal(false)}
           onSubmit={handleDailyExpense}
         />

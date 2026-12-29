@@ -12,13 +12,25 @@ export function orderWeek(day){
  return {start,last,end:date.toISOString().slice(0,10)};
 }
 export const activeOrder=order=>['confirmed','preparing','ready','dispatched'].includes(order.status);
+export function hasOrderStage(order,stage){
+ if(!activeOrder(order))return false;
+ if(order.items?.length)return order.items.some(item=>item.status===stage);
+ return (order.status==='confirmed'?'preparing':order.status)===stage;
+}
+
 export function visibleWarehouseOrders(orders,{day=argentinaToday(),today=argentinaToday(),employee=false,search='',filter=''}={}){
  const week=orderWeek(day),current=week.start===orderWeek(today).start,inWeek=value=>{const d=orderDay(value);return !!d&&d>=week.start&&d<week.end;};
  const term=normalizeProductSearch(search.replace(/#/g,''));
  return orders.filter(order=>{
-  if(employee?!activeOrder(order):!(inWeek(order.createdAt)||inWeek(order.deliveredAt)||(current&&activeOrder(order)&&orderDay(order.createdAt)<week.start)))return false;
-  if(filter==='deliveredWeek'&&!inWeek(order.deliveredAt))return false;
-  if(filter&&filter!=='deliveredWeek'&&!(filter==='pending'?['confirmed','preparing','ready'].includes(order.status):filter==='preparing'?['confirmed','preparing'].includes(order.status):order.status===filter))return false;
+  const delivered=order.status==='delivered'&&inWeek(order.deliveredAt);
+  if(employee&&!activeOrder(order)&&!(current&&delivered&&(filter==='deliveredWeek'||filter?.orderId)))return false;
+  if(filter?.orderId)return order.id===filter.orderId;
+  if(filter==='deliveredWeek'){
+   if(!delivered)return false;
+  }else if(filter){
+   const stage=filter==='pending'?'preparing':filter;
+   if(!hasOrderStage(order,stage))return false;
+  }else if(!employee&&!(inWeek(order.createdAt)||delivered||(current&&activeOrder(order)&&orderDay(order.createdAt)<week.start)))return false;
   return normalizeProductSearch(`${order.id} ${order.customerName||''} ${order.customerLastName||''}`).includes(term);
  }).sort((a,b)=>employee?String(a.createdAt).localeCompare(String(b.createdAt))||a.id-b.id:String(b.createdAt).localeCompare(String(a.createdAt))||b.id-a.id);
 }

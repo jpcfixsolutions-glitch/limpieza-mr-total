@@ -5,14 +5,51 @@ import { amountValue, paymentMethod, auditExpense, paidDetails, materializeLocal
 import { expensesWithPayments } from '../models/dailyExpense.model.js';
 import { paymentTimestamp } from './warehouseExpensePayments.js';
 
-const result = async (tx,id) => (await expensesWithPayments(tx)).find(e=>e.id===id);
+const reasonKey = reason => reason.normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('es-AR');
+const result = async (tx,id) => (await expensesWithPayments(tx,true)).find(e=>e.id===id);
+
+// Un incremento conserva la clave del alta y guarda su propia clave en el
+// mismo asiento de auditoría que registra el cambio de importe y versión.
+async function previousRequest(tx,key,reason,amount,method,status) {
+  const [operation]=await tx.all(sql`
+    SELECT expense_id, snapshot FROM local_expense_audit
+    WHERE action='increase_pending' AND json_extract(snapshot,'$.addition.key')=${key}
+    UNION ALL
+    SELECT d.id, a.snapshot FROM daily_expenses d
+    LEFT JOIN local_expense_audit a ON a.expense_id=d.id AND a.action='create'
+    WHERE d.idempotency_key=${key} LIMIT 1`);
+  if(!operation)return null;
+  const snapshot=JSON.parse(operation.snapshot||'{}');
+  const request=snapshot.addition || snapshot.after;
+  if(request && (reasonKey(request.reason)!==reasonKey(reason) || request.amount!==amount ||
+      request.method!==method || request.status!==status))fail(409,'La clave de operación ya fue utilizada para otro gasto.');
+  return {...await result(tx,operation.expense_id),duplicated:true};
+}
+
+async function increasePending(tx,request,userId) {
+  // Las cuotas parciales mantienen el estado persistido 'pending'. Los fijos
+  // pertenecen a su propio período, incluso si tienen el mismo nombre.
+  const pending=await tx.all(sql`SELECT * FROM daily_expenses
+    WHERE fixed_expense_id IS NULL AND status='pending' ORDER BY created_at DESC,id DESC`);
+  const key=reasonKey(request.reason);
+  const before=pending.find(row=>reasonKey(row.reason)===key);
+  if(!before)return null;
+  const cents=Math.round(before.amount*100)+Math.round(request.amount*100);
+  const amount=amountValue(cents/100);
+  const [after]=await tx.all(sql`UPDATE daily_expenses SET amount=${amount},version=version+1
+    WHERE id=${before.id} AND version=${before.version} AND status='pending' RETURNING *`);
+  if(!after)fail(409,'Cambió el saldo pendiente. Actualizá antes de reintentar.');
+  await auditExpense(tx,before,after,userId,'increase_pending',request);
+  return result(tx,after.id);
+}
+
 async function insertPayment(tx,expense,amount,data,userId,key) {
   await tx.run(sql`INSERT INTO local_expense_payments(expense_id,amount_cents,method,paid_at,payment_register_id,observation,idempotency_key,user_id,created_at)
     VALUES(${expense.id},${Math.round(amount*100)},${data.method},${data.paidAt},${data.paymentRegisterId},${data.observation||''},${key},${userId??null},${getArgentinaTime().datetime})`);
 }
 export const DailyExpenseService = {
   async getAll() {
-    return transaction(async tx=>{await materializeLocalFixed(tx);return expensesWithPayments(tx);});
+    return transaction(async tx=>{await materializeLocalFixed(tx);return expensesWithPayments(tx,true);});
   },
   async create(data,userId) {
     const reason=String(data.reason||'').trim();
@@ -22,8 +59,12 @@ export const DailyExpenseService = {
     const key=String(data.idempotencyKey||'').trim();
     if (!key || key.length>150 || key.startsWith('fixed:')) fail(400,'Se requiere una clave de operación válida.');
     return transaction(async tx=>{
-      const [duplicate]=await tx.all(sql`SELECT * FROM daily_expenses WHERE idempotency_key=${key}`);
-      if(duplicate) return {...await result(tx,duplicate.id),duplicated:true};
+      const duplicate=await previousRequest(tx,key,reason,amount,method,data.status);
+      if(duplicate)return duplicate;
+      if(data.status==='pending'){
+        const updated=await increasePending(tx,{key,reason,amount,method,status:data.status},userId);
+        if(updated)return updated;
+      }
       const now=getArgentinaTime().datetime;
       const payment=data.status==='paid'?await paidDetails(tx,data):{paidAt:null,paymentRegisterId:null};
       const [open]=await tx.all(sql`SELECT id FROM cash_registers WHERE is_open=1`);
